@@ -426,10 +426,15 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 - ✅ `FlightProbe` instrumentation (§11.6)
 - ✅ Quality / frame-rate policy code (§4.1)
 
+- ✅ **Android player settings** — IL2CPP, ARM64, Vulkan primary with GLES3 fallback, Linear colour, landscape-only (portrait rotation disabled), package id `com.lightning.android.emberglide`. The template's `com.UnityTechnologies.…` identifier was still in place and would have shipped as a Unity Technologies bundle.
+- ✅ **First Android APK built** — succeeded with 0 errors. **34 MB** against the §4 target of <150 MB, so there is generous headroom for art and audio before Play Asset Delivery becomes relevant.
+- ✅ Touch controls confirmed working in the Device Simulator (2026-08-20)
+
 **Still required before Phase 1 can be signed off:**
 
-- ❌ **A build on a real mid-range Android device** — required by the rule at the top of §12. Player settings (IL2CPP, ARM64, Vulkan, landscape, package id) are not yet configured.
-- ❌ **Touch controls validated by thumb** — they are wired and proven functional, but nobody has yet flown them on glass. Stick sensitivity tuned for WASD is usually too twitchy for touch.
+- ❌ **Flown on a real mid-range Android device** — the APK exists but has not been installed and flown. The simulator proves the layout responds; it says nothing about thermals, sustained frame rate, or how the stick feels under an actual thumb.
+- ❌ **Gate criterion 1** — a no-flap island crossing, on device.
+- ❌ **Gate criterion 2** — three outside testers flying 5+ minutes unprompted.
 - ❌ **Gate criterion 1** — crossing the island without flapping. Flight *feel* confirmed good by the developer on 2026-08-20; the no-flap crossing itself is not yet demonstrated.
 - ❌ **Gate criterion 2** — three outside testers flying 5+ minutes unprompted.
 

@@ -12,9 +12,13 @@ namespace Emberglide.UI
     [RequireComponent(typeof(Canvas))]
     public sealed class TouchControlsRoot : MonoBehaviour
     {
+#if UNITY_EDITOR
+        // Editor-only, and declared that way so a player build does not carry a field it
+        // can never read (CS0414).
         [Tooltip("Show the touch layer in the editor too. Flight feel must be judged on a " +
                  "thumb, not a keyboard, so this defaults on.")]
         [SerializeField] private bool _showInEditor = true;
+#endif
 
         [SerializeField] private Canvas _canvas;
 

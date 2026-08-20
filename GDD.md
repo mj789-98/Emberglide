@@ -419,7 +419,9 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 - ✅ Hand-rolled spring-arm camera with speed-driven FOV
 - ✅ Collision → stun → drop cargo (§5.7); graze scrubs speed
 - ✅ Desktop dev controls (keyboard + gamepad)
-- ✅ **Touch controls** — virtual stick + Flap/Fire/Roar/Grab (§14), verified end-to-end: a button press drives Glide→Flap and a stick drag drives 57.5° of pitch. Built on the Input System's on-screen controls pointed at gamepad control paths, so touch arrives through the *same* actions as keyboard and gamepad — there is no second input path to keep in sync.
+- ✅ **Touch controls** — virtual stick + Flap/Fire/Roar/Grab (§14). Built on the Input System's on-screen controls pointed at gamepad control paths, so touch arrives through the *same* actions as keyboard and gamepad — there is no second input path to keep in sync.
+
+  **All four buttons deliver input; only Flap does anything yet.** Verified: a FLAP press drives Glide→Flap with the dragon climbing and stamina draining, a stick drag drives 57.5° of pitch, and a FIRE press sets `FirePressed` true while held. But nothing reads `FirePressed`, `RoarPressed` or `GrabPressed` — fire breath (§5.2), grab (§5.3) and roar (§5.4) are Phase 3. The buttons exist now so the thumb layout can be judged as a whole, which means Phase 3 is only "consume an input that already arrives" rather than also a UI job.
 - ✅ TextMesh Pro essentials imported (§11.4)
 - ✅ `FlightProbe` instrumentation (§11.6)
 - ✅ Quality / frame-rate policy code (§4.1)

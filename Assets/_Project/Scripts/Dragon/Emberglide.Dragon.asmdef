@@ -1,0 +1,18 @@
+{
+    "name": "Emberglide.Dragon",
+    "rootNamespace": "Emberglide.Dragon",
+    "references": [
+        "Emberglide.Core",
+        "Emberglide.World",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,21 @@
+{
+    "name": "Emberglide.Editor",
+    "rootNamespace": "Emberglide.EditorTools",
+    "references": [
+        "Emberglide.Core",
+        "Emberglide.World",
+        "Emberglide.Dragon",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,458 @@
+# Emberglide — Game Design & Technical Spec
+
+**Working title:** Emberglide
+**Store title:** Emberglide: Dragon Flight
+**Platform:** Android (Google Play), **landscape only** (auto-rotate between landscape-left and landscape-right)
+**Engine:** Unity 6 LTS (6000.4.0f1), Universal Render Pipeline (mobile settings)
+**Developer:** Manas Joshi (MJ4410)
+**Status:** Phase 1 — Flight feel, Aug 2026
+**Document owner:** this file is the single source of truth. If code and this doc disagree, update this doc in the same commit.
+
+---
+
+## 1. One-line pitch
+
+You are a dragon hatchling on a forgotten island. Ride thermals, breathe fire, hunt, and uncover the island's secrets — and as you explore, you grow from a house-cat-sized hatchling into an ancient wyrm whose shadow makes villagers flee.
+
+## 2. Design pillars
+
+Every feature must serve at least one. If it serves none, cut it.
+
+1. **Weight and momentum.** Flight is energy management, not a joystick. Diving trades altitude for speed; pulling up trades speed for altitude. Thermals give free climb. There is no infinite boost button.
+2. **The island rewards curiosity.** XP comes from discovery, not from grinding. The player who pokes at a suspicious rock formation is always progressing faster than the player who farms goats.
+3. **Visible growth.** The dragon physically changes. The player can see, at a glance, how far they've come.
+4. **Short sessions, long tail.** Any single meaningful action (find a landmark, run a ring race, hunt) fits in 60–180 seconds.
+
+## 3. Non-goals (explicit cut list)
+
+Do **not** build these. They are out of scope for v1.0 and any suggestion to add them should be rejected:
+
+- Multiplayer or online anything
+- Nest/base building
+- Crafting or inventory management
+- Lock-on melee combat, combo systems, or a damage-number RPG layer
+- Procedurally generated terrain
+- Dynamic/spreading fire simulation
+- Dialogue trees, voiced NPCs, or a written story campaign
+- Character creator
+- Open-ended day-length simulation systems (weather sim, ecosystem sim)
+- **Consumable items** (see §9 — Scales buy cosmetics only)
+- **Player death, health bars, respawn** (see §5.7)
+
+## 4. Target hardware and budgets
+
+| Metric | Target | Hard limit |
+|---|---|---|
+| Frame rate | **User-selectable 30/60**, device-tier default (see §4.1) | Must be *stable* at the selected rate |
+| Download size (AAB) | < 150 MB | **200 MB (Google Play base-install cap)** — beyond this requires Play Asset Delivery |
+| RAM | < 900 MB | 1.2 GB |
+| Draw calls (per frame) | < 120 | 200 |
+| Tris on screen | < 350k | 500k |
+| Cold start to playable | < 6 s | 10 s |
+| Battery | no thermal throttle in a 10 min session | — |
+
+Primary market is India, so **download size and low-end device performance matter more than visual fidelity.** Every art or feature decision is subordinate to this.
+
+### 4.1 Frame rate and quality policy
+
+Sustained 60 fps is usually what *causes* thermal throttle on mid-range hardware, so the two §4 targets conflict if 60 is forced. Resolution:
+
+- Flight feel is tuned at 60 fps in the editor.
+- Settings exposes **Quality (Low / Medium / High)** and **Frame Rate (30 / 60)** as two independent user controls.
+- On first launch both default by device tier: 60 + High on Snapdragon 8-gen class, 30 + Medium on 6-gen, 30 + Low on 4-gen.
+- The hard requirement is **stability at the selected rate**, not the number itself.
+- `Application.targetFrameRate` is set in code; `QualitySettings.vSyncCount = 0`.
+
+Quality tier drives, in order of impact: fog distance, shadow distance, LOD bias, texture mip limit, particle budget, MSAA.
+
+### 4.2 Audio quality policy
+
+Audio source quality is **not** to be compromised for size. Size is managed through import settings instead:
+
+- Music: Vorbis, **streaming** load type, quality ~70. A 20-minute score lands around 25 MB.
+- Ambience loops: Vorbis, compressed-in-memory.
+- Short one-shots (roar, wing-beat, impact): PCM or ADPCM, decompress-on-load.
+- Mono for anything positional; stereo reserved for music and 2D ambience.
+
+If the build crosses ~150 MB, move art and audio into **Play Asset Delivery** install-time packs rather than degrading quality. Flag this the moment the threshold is crossed, not at submission.
+
+## 5. Core mechanics
+
+### 5.1 Flight (the movement verb)
+
+The dragon is always in exactly one state: **Glide, Flap, Dive, Soar, Perched, Ground, Stunned**.
+
+- **Glide** — default. Slowly loses altitude, maintains speed. Steering via virtual stick.
+- **Flap** — tap/hold flap button. Consumes stamina, gains altitude and a small speed burst. Stamina regenerates while gliding and instantly on a thermal.
+- **Dive** — pull down past a threshold, wings tuck. Rapid altitude loss, large speed gain, wind FX and camera FOV widen. Diving is how you go fast.
+- **Soar** — pull up out of a dive. Speed converts back into altitude at a favourable-but-lossy exchange rate (tune ~0.75).
+- **Thermals** — invisible-but-hinted rising columns over hot rock, volcanic vents, and open fields at midday. Entering one gives free sustained climb and refills stamina. Visualised with drifting particles/heat shimmer so a skilled player can read the island's air. Columns are **~60–90 m radius**: at 18 m/s cruise a 35 m column is under four seconds of air, which makes a thermal something you fall out of rather than something you use.
+- **Ridge lift** — wind hitting a cliff has nowhere to go but up, producing a band of lift hugging the face. You do not circle in it, you fly *along* it, which turns cliffs and coastline into routes rather than obstacles.
+- **Perched** — land on cliffs, towers, rooftops. Landing has a small skill check (approach speed under threshold). Perching regenerates stamina fully and is where stage-up ceremonies happen.
+- **Ground** — see §5.6.
+- **Stunned** — see §5.7.
+
+**What actually crosses the island (measured, not assumed).** An earlier draft claimed skilled players chain dive→soar to cross the island without flapping. Instrumented testing (see §11.6) shows that is impossible in still air, and the reason is not a bug:
+
+| Technique, 24 s from 210 m | Distance per metre of altitude |
+|---|---|
+| Straight glide, hands off | **6.61 : 1** |
+| Shallow dive-soar porpoise | 5.34 : 1 |
+| Hard dive-soar chain | 2.35 : 1 |
+
+Every soar returns only ~75% of the energy the dive spent, like a bouncing ball that never reaches its original height. Chaining therefore *loses* range, and rewarding it would punish the skilled player.
+
+So the division of labour is:
+
+- **Lift (thermals + ridge lift) buys altitude.** This is the island's only free energy and the sole reason flight is sustainable. Confirmed: gliding along a ridge band nets **+1.7 m/s climb with no flapping**, which is what makes the Phase 1 gate achievable at all.
+- **Dive→soar buys speed and terrain.** Diving hits 38 m/s against an 18 m/s cruise, and a zoom-climb clears a ridge you could not have glided over. It is for *getting somewhere fast* and *getting over things*, never for range.
+- **Chaining pays off only when flown through lift** — dive quickly through sinking air, pull up in rising air. That is genuine soaring technique, and it is a piloting decision the player makes by reading the sky, not something the mechanic grants automatically.
+
+**Flight model.** Speed is integrated from pitch, not scripted per state, so the dive/soar exchange emerges from the physics rather than being faked:
+
+```
+gravityTerm = -kGravity * sin(pitch)
+if climbing: gravityTerm /= soarEfficiency      // climbing costs extra speed
+dragTerm    = -kDrag * (speed² - cruiseSpeed²)  // pulls toward cruise at level flight
+speed      += (gravityTerm + dragTerm + flapImpulse) * dt
+velocity    = forward * speed + down * glideSinkRate
+```
+
+Turning is **bank-to-turn**: the stick rolls the dragon, and yaw rate is derived from the bank angle scaled by current speed. This is what makes flight read as flight rather than as a floating camera.
+
+**Prototype gate (Phase 1 sign-off):** flying around a grey-box island with no art must already be fun. Falsifiable criteria:
+1. I can cross the island without flapping — reading the air, working ridge lift and thermals for altitude and diving for speed — and it feels good.
+2. Three outside testers fly for 5+ minutes unprompted.
+
+If not met after three weeks, the project stops. Do not proceed to art or content until this is signed off.
+
+### 5.2 Fire breath (the interaction verb)
+
+- Held button, cone-shaped emitter **locked to the dragon's forward vector**, with mild auto-aim assist toward nearby `Burnable`s (unaimable on a touchscreen otherwise). Consumes a separate fire meter that regenerates over time.
+- Interacts only with objects carrying a `Burnable` component. **There is no fire spread simulation.**
+- Uses: light braziers (opens gates), burn thorn walls (opens cave mouths), scorch fields (flushes out hidden creatures/collectibles), cook prey, melt ice (frost-gated content).
+- Later stages: longer range, wider cone, faster regen.
+
+### 5.3 Grab and carry (the physics verb)
+
+- **Explicit Grab button.** Pressing it near an object with a `Carryable` component latches it to the talons; pressing again releases. Deliberate pickup and precise drops both matter too much for proximity auto-grab.
+- Carry mass affects flight: heavy objects increase sink rate and reduce turn rate. Each stage raises the max carry mass (see §6.1) — a Hatchling cannot lift a goat, which is the point.
+- Uses: carry goats/boats/boulders, drop objects on targets, carry a burning log to a distant unlit brazier, deliver items for challenges, fish by skimming water.
+- This mechanic is cheap to implement and generates the most emergent fun per line of code. Prioritise it early.
+
+### 5.4 Roar (the discovery verb)
+
+- Short cooldown, no resource cost.
+- Scatters herds (stampede), wakes stone dragons on cliffs, scares villagers indoors. At Ancient stage, the shadow alone does this.
+- **Echo hint:** returns a vague directional shimmer and audio cue toward the nearest undiscovered secret within ~150 m. It says *"something is that way"* — it does **not** outline or mark the secret. A free, spammable detector would turn Pillar 2 into "hold roar while flying"; a directional nudge keeps the looking intact while giving a stuck player a recourse.
+
+### 5.5 Elemental breath unlocks (the gating system)
+
+Unlocked at stage-ups and at story landmarks. Each one **re-opens the whole island**:
+
+- **Ember (default)** — burn.
+- **Frost** — freeze waterfalls into climbable/passable walls, freeze water surfaces into landable and walkable platforms, chill lava crusts to walk on.
+- **Storm** — charge dead pylons, which raise sunken causeways and open the sunken-city region.
+
+This is the highest-leverage design element in the game: a ~2 km island gets meaningfully explored **three times** at three power levels. Do not cut it.
+
+### 5.6 Ground locomotion
+
+The dragon has **full ground locomotion**: idle, walk, run, turn-in-place, takeoff, landing. Frozen water and chilled lava crusts from §5.5 are genuinely walkable surfaces, and cave interiors can have on-foot sections.
+
+Cost, recorded honestly: the sourced dragon model must ship with a **complete ground animation set in addition to the flight set**. Most rigged dragon assets have one or the other, which narrows model selection sharply. Budget roughly +1 week in Phase 3 for the ground controller and the flight↔ground transitions.
+
+### 5.7 Failure and collision
+
+**There is no death, no health bar, and no respawn.** Impact above a speed threshold causes a tumble, a screen shake, a brief loss of control (**Stunned**), and drops anything currently carried. Progress is never lost.
+
+This keeps the game a relaxed exploration toy per §3, while still giving diving a consequence — you can lose your cargo and your momentum, which is the only currency that matters in a game about energy management.
+
+## 6. Growth and XP
+
+### 6.1 Stages
+
+Four discrete stages. **Never lerp gameplay stats continuously with XP.**
+
+The Hatchling is **2.0 m nose-to-tail**. Every other dimension derives from that.
+
+| | Hatchling | Juvenile | Adult | Ancient |
+|---|---|---|---|---|
+| XP threshold | 0 | 600 | 2,400 | 7,000 |
+| Scale | 1.0 | 1.9 | 3.2 | 5.0 |
+| Body length | 2.0 m | 3.8 m | 6.4 m | 10.0 m |
+| Wingspan | 2.8 m | 5.3 m | 9.0 m | 14.0 m |
+| Glide cruise | 18 m/s | 22 m/s | 27 m/s | 32 m/s |
+| Dive terminal | 45 m/s | 55 m/s | 65 m/s | 75 m/s |
+| Yaw rate | 120°/s | 85°/s | 55°/s | 35°/s |
+| Max carry | 25 kg | 120 kg | 500 kg | 2000 kg |
+| Camera boom | 6 m | 10 m | 16 m | 24 m |
+| Collider radius | 0.6 m | 1.1 m | 1.9 m | 3.0 m |
+| Unlocks | Ember | **Frost** | **Storm** | — |
+
+Character notes: Hatchling has a tiny turn radius and fits through narrow cave mouths and rock arches; low stamina, short fire range, low carry mass; fast and nimble. Ancient is enormous, has the widest turns, and cannot enter small spaces at all; villagers flee from the shadow.
+
+Carry mass is doing real design work: a goat is ~40 kg, so the Hatchling carries only fish, relics and branches. Goats unlock at Juvenile; fishing boats (~800 kg) at Ancient. Progression falls out of one number.
+
+Each stage is a `DragonStageData` ScriptableObject holding every value above plus: glide sink rate, flap impulse, max/regen stamina, soar conversion efficiency, fire range/cone/regen, roar radius.
+
+**Within** a stage, a visual-only scale lerp from 1.0 → 1.15 across the XP band gives a sense of constant creep while all gameplay values stay stable.
+
+### 6.2 Size is a trade-off, not a pure upgrade
+
+The hatchling must never feel like a punishment. It is genuinely better at some things (agility, tight spaces). Design rule: **any hatchling-only space must live in the starting region and contain only cosmetic or lore rewards.** Never lock progression behind a size the player cannot return to.
+
+Hatchling-only spaces are **permanently one-way** — there is no shrink mechanic and no stage selector. The cosmetic-only rule is the entire safeguard, and it is not negotiable.
+
+Cave mouth sizing: 3–5 m admits Hatchling only. 8 m+ is general access. 14 m+ admits an Ancient.
+
+### 6.3 XP sources
+
+| Action | XP | Repeatable |
+|---|---|---|
+| Discover a named landmark (first time) | 150 | No |
+| Find a hidden cave / secret | 100 | No |
+| Collect a relic or egg | 75 | No |
+| Complete a challenge (ring race, herding, cave dive) | 40 | Yes, decaying to 10 |
+| First time performing a trick (barrel roll, water skim, max-altitude thermal climb, 3-chain dive-soar) | 50 | No |
+| Hunt / eat prey | 10 | Yes, small |
+| Chase off a rival wyvern | 30 | Yes, decaying to 10 |
+
+Design intent: **the large numbers are all one-time.** Repeatables exist so a stuck player is never hard-blocked, but decay so farming is never the optimal path.
+
+Tune total available island XP to roughly **130% of the 7,000 needed to reach Ancient** — enough slack to miss things, not enough to make the last stage free.
+
+**Known risk:** these values imply roughly **70 hand-placed one-time discoveries** to reach ~9,100 available XP, against 4 weeks of evenings in Phase 5. Decision: keep the values as written, build the systems against them, and re-tune from playtest data after Phase 4. All values live in ScriptableObjects, so re-tuning is a data edit. If the authoring load proves unrealistic, the first lever is raising per-item XP (secret 200, relic 150) to halve the item count at identical pacing.
+
+**Pacing requirement:** the first stage-up must be reachable within **10 minutes** of first launch. This is the day-1 retention hook, and it must be satisfiable entirely inside the ~400 m starting region.
+
+### 6.4 Stage-up ceremony
+
+Not a toast notification. The dragon lands, curls, glows/molts, camera pulls back to reveal the new silhouette, wings unfurl. ~10 seconds, skippable after first view. This is the best trailer footage in the game and the natural place for a share-screenshot prompt.
+
+**Silhouette approach:** one rigged dragon model, scaled per §6.1, differentiated by swappable horn / spine / wing-membrane attachment props and a per-stage material variant (duller and softer at Hatchling; scarred, darker, glowing seams at Ancient). Since models are being sourced rather than commissioned, four separate models would mean four incompatible rigs and four animation sets — not viable. This gets ~80% of the silhouette change for one animation set.
+
+## 7. The island
+
+Bounded, **hand-crafted**, **2000 m × 2000 m**, with soft edges (storm wall / heavy sea fog) rather than invisible walls.
+
+| Dimension | Value |
+|---|---|
+| Extent | 2000 × 2000 m |
+| Sea level | 0 m |
+| Highest peak (caldera rim) | 380 m |
+| Soft flight ceiling | ~700 m |
+| Storm wall | begins ~100 m past the shoreline |
+| Starting region | ~400 × 400 m |
+| Thermal column | ~35 m radius, ~350 m tall, +6 m/s climb |
+
+These check out against Pillar 4: crossing the island is ~60 s at Ancient cruise and ~110 s at Hatchling cruise, so *"fly to that landmark"* is itself a 60–180 second action.
+
+**Regions:** starting cliffs and nest → jungle basin → coastal fishing village → volcanic caldera → frozen north ridge → sunken city (Storm-gated).
+
+**8–10 landmarks**, each with a silhouette readable from a kilometre away: a shipwreck impaled on a sea stack, a broken lighthouse, the caldera, a stone dragon graveyard, a waterfall cave, a ruined bridge, a whale-bone arch, the sunken city spires.
+
+**Living island:**
+- Goat/deer herds that scatter and stampede
+- Whales that breach off the coast
+- Fishing villagers who run indoors when the dragon's shadow passes (a shadow-trigger volume — cheap trick, huge feel)
+- Rival wyverns: light aerial chases, strafing passes, **no lock-on combat**, and they cannot hurt you (§5.7)
+- A leviathan silhouette in the deep water — **ambient threat only, permanently. Not a boss fight, not in v1.1.**
+
+**Day/night cycle:** ~20 minute full cycle. Night reveals bioluminescent forest, different creatures, and glyphs that only glow in darkness. This is a second island for almost free. See §11.3 for how this coexists with baked lighting.
+
+**Prey death** is a stylised poof (embers and feathers), never blood. This keeps the IARC content-rating answers clean, which in turn keeps the AdMob content rating simple — the exact failure that sank the previous submission (§10.2).
+
+## 8. Retention layer
+
+Repeatable 60–120 second activities, each with a leaderboard entry and a natural rewarded-ad slot:
+
+- **Ring races** through natural arches and cave mouths
+- **Herding** — drive goats into a pen
+- **Brazier chains** — light N braziers before the first goes out
+- **Cave dives** — navigate a cave on limited stamina/light
+- **Escort** — shepherd a fishing boat past the leviathan
+
+Plus **Photo Mode** (free camera, filters, hide UI). Costs a weekend, produces the entire store listing, trailer, and social marketing.
+
+## 9. Monetisation
+
+Two strictly separate currencies:
+
+- **XP** — earned only by playing. Never sold, never boosted by ads or IAP. This is non-negotiable: the moment an ad sells XP, exploring becomes the slow path and the design collapses.
+- **Scales (soft currency)** — earned from challenges and hunting, spent on **cosmetics only** (scale colours, horn shapes, wing patterns, trail FX). No consumables — that would drag an inventory in through the back door, which §3 forbids.
+
+Ads (AdMob):
+- **Rewarded** — primary format. Doubles a challenge's Scales payout, or grants a cosmetic roll. Player-initiated only.
+- **Interstitial** — sparingly, on return-to-menu only. Never mid-flight.
+- **No banner** during gameplay.
+
+## 10. Google Play compliance (learn from the Plane submission)
+
+1. **Set target age to 13+ from day one.** A dragon game will trip Google's child-appeal heuristics. Do not enrol in the Families programme.
+2. **Configure the AdMob ad content rating to match the app content rating before the first upload.** A prior title was rejected for exactly this: Families Ad Format Requirements (unclear/unlabeled ads) and Ad Content (ads inconsistent with content rating).
+3. Ads must be clearly labelled and closeable; no ads that could be mistaken for gameplay UI.
+4. Data safety form, privacy policy URL, and AdMob/UMP consent flow (GDPR + India) configured before submission.
+5. The Play developer account predates Nov 2023, so the 12-testers/14-day closed-testing gate does **not** apply. Internal testing → production directly once stable.
+6. Reserve the `Emberglide` store name and the package id early (§13).
+
+## 11. Technical architecture
+
+### 11.1 Project setup
+
+- **Unity 6 LTS (6000.4.0f1)**, **URP** (mobile-tier settings, **plain Forward** — not Forward+, which is the Unity 6 default — HDR off, MSAA 2x max)
+- Colour space: **Linear**. Graphics API: **Vulkan** primary, GLES3 fallback.
+- IL2CPP, ARM64 (+ARMv7 if size budget allows), .NET Standard 2.1
+- Target frame rate set explicitly in code per §4.1; `QualitySettings.vSyncCount = 0`
+- Input: **Input System** package
+- **Addressables** for heavy assets (world streaming approach deferred — see §11.2)
+- Physics: minimal layers, dragon on its own layer, aggressive layer collision matrix pruning
+- **Git LFS** is configured and active (`.gitattributes` covers models, audio, textures, video, fonts)
+- **`com.unity.pipeline` (0.5.0-exp.1)** is installed as a **development-only** dependency so the Unity CLI can drive the Editor live (build the grey-box, recompile, enter Play mode, read the console). It is an *experimental* package — remove it from `Packages/manifest.json` before the first store build.
+
+### 11.2 World streaming — DEFERRED
+
+**Not decided until Phase 1 signs off.** Phase 1 builds on a single throwaway grey-box mesh with no streaming at all, so the flight-feel gate is judged on its own merits.
+
+Candidates, to be chosen at the start of Phase 2:
+- **A (leading):** authored mesh terrain split into cells, loaded as Addressable prefab groups. Best low-end performance, slowest to author.
+- **B:** Unity Terrain with the six §7 regions as additive scenes. Fastest to author and iterate, heavier at runtime, coarser granularity.
+
+Constraints that apply to whichever is chosen:
+
+- **Prefetch along the velocity vector**, not just around the current position. At 75 m/s Ancient dive terminal, a 256 m cell gives only **3.4 seconds** to async-load the next one — 512 m cells are the likelier answer.
+- A **permanently-resident landmark impostor layer** (low-poly silhouettes for the 8–10 landmarks plus a coarse island shape, target 5–10k tris total) that streamed detail chunks fade in over. Without this, §7's "readable from a kilometre away" is impossible, since a 3×3 ring of 256 m cells puts the furthest loaded geometry only ~384 m away.
+- Hysteresis band on cell crossing to prevent thrash at boundaries.
+
+**Floating origin is NOT required and has been cut.** On a 2 km island centred on the origin, the maximum distance any point reaches is ~1,414 m, where float precision is entirely fine — the rebase would never fire. Revisit only if the island grows past ~4 km.
+
+### 11.3 Rendering
+
+- **Baked lighting** with a **single day-time bake**. The ~20-minute day/night cycle (§7) is faked: rotate the realtime directional light, and drive skybox, fog colour, ambient and a global time-of-day shader value from the cycle. Baked shadows do not move — this is almost never noticed on organic terrain, and it is the only day/night approach that survives the §4 budgets. (Two-bake blending doubles lightmap memory; realtime lighting blows the budget outright.)
+- One realtime directional light, no realtime shadows beyond ~50 m (single cascade). The dragon uses a **blob shadow** so the long camera boom at Ancient scale doesn't push it outside the shadow distance.
+- **GPU instancing** for all foliage and rocks. LOD groups on everything with an aggressive final billboard/impostor tier.
+- Distance fog is the primary performance dial — exposed as the leading input to the §4.1 quality tier.
+- No post-processing stack beyond colour grading + a cheap bloom. No SSAO, no motion blur, no depth of field (except in Photo Mode).
+- Water: single custom shader, no realtime reflections (use a reflection probe / cubemap).
+- Camera: **hand-rolled spring arm**, not Cinemachine. One bespoke flight camera is smaller and more directly controllable, and boom length is already per-stage data (§6.1).
+
+### 11.4 Code structure
+
+Feature-first folders under `Assets/_Project/`:
+
+```
+_Project/
+  Art/            (Models, Materials, Textures, VFX, Audio)
+  Data/           (ScriptableObject assets: stages, challenges, landmarks, loot)
+  Prefabs/
+  Scenes/         (Bootstrap, Menu, Greybox_Island, Island_Master)
+  Scripts/
+    Core/         (bootstrap, service locator, save system, performance settings)
+    Dragon/       (flight state machine, stamina, fire, grab, roar, growth, camera)
+    World/        (thermals, day-night, spawners, streaming)
+    Progression/  (XP, stages, unlocks, discovery tracking)
+    Activities/   (ring races, herding, brazier chains, cave dives)
+    UI/           (HUD, menus, photo mode)
+    Services/     (ads, analytics, save, audio)
+    Editor/       (tooling, grey-box builders, data authoring)
+  Settings/       (URP assets, quality tiers, input actions)
+```
+
+Conventions:
+
+- `PascalCase` for types and methods, `_camelCase` for private fields, `k` prefix for constants.
+- One public type per file, filename matches type name.
+- All tunable numbers live in ScriptableObjects, never hard-coded in MonoBehaviours.
+- Flight is a **state machine**, not a pile of booleans.
+- Systems talk through a lightweight event bus or C# events — no `FindObjectOfType` in gameplay code, no singletons outside `Core/Services`.
+- **All UI text uses TextMesh Pro**, English only, with one high-quality display font. Buttons wire through OnClick events.
+- Object-pool everything spawned at runtime (VFX, projectiles, prey, pickups).
+- Assembly definitions per top-level script folder to keep compile times low.
+
+### 11.5 Save data
+
+JSON to `Application.persistentDataPath`, versioned with a schema number and a migration path. Contains: XP, stage, unlocked elements, discovered landmark/secret IDs, challenge best times, Scales balance, owned cosmetics, settings.
+
+**Local-only for v1.0.** Play Games Services (cloud save + leaderboards) is deferred until the game is clearly going in the right direction. To keep that door open at zero cost, all persistence goes through an **`ISaveBackend` interface** from day one, so PGS drops in later as an additional backend without touching the data model.
+
+Known accepted risk: a reinstall or device change loses progress, and one-time discovery XP is unrecoverable by design.
+
+### 11.6 Flight instrumentation
+
+`FlightProbe` (`Scripts/Dragon/Diagnostics/`, editor-only via `#if UNITY_EDITOR`) creates a synthetic gamepad, runs a scripted input sequence against the live dragon, and reports **distance travelled per metre of altitude spent**, plus a per-tick CSV in the gitignored `Assets/_Scratch/`.
+
+It exists because the Phase 1 gate is otherwise a matter of opinion — and because opinion got the dive→soar claim in §5.1 wrong. Any change to the flight constants should be re-run against `RunGlideBaseline` and `RunDiveSoarChain` before it is accepted.
+
+The Unity CLI drives it headlessly, with no hands on the keyboard:
+
+```
+unity command eval --code "Emberglide.Dragon.Diagnostics.FlightProbe.RunGlideBaseline(24f);"
+```
+
+## 12. Build order
+
+Each phase ends in a playable build on a real mid-range Android device. Do not start a phase before the previous one is signed off.
+
+| Phase | Weeks | Deliverable | Sign-off criteria |
+|---|---|---|---|
+| 1. Flight feel | 2–3 | Grey-box island, glide/flap/dive/soar/thermals, spring-arm camera, controls | **Both §5.1 gate criteria met.** If not, stop the project. |
+| 2. Tech spine | 3 | Streaming decision, chunk streaming, impostor layer, addressables, profiled on device | Holds the selected frame rate flying at max speed across the island |
+| 3. Verbs | 2 + 1 | Grab & carry, fire breath + burnables, roar, **ground locomotion** | Each verb has at least three distinct uses in the grey-box world |
+| 4. Growth loop | 2 | XP, four stages, stage-up ceremony, one gated element (Frost) | Revisit loop demonstrably makes old areas feel new. **Re-tune §6.3 here.** |
+| 5. World build | 4 | Regions, 8–10 landmarks, wildlife, villages, day/night, lighting bake | Island readable and navigable without a minimap |
+| 6. Activities & meta | 3 | Ring races, herding, brazier chains, cave dives, Scales, cosmetics | A 3-minute session feels complete |
+| 7. Polish & ship | 2 | Audio, HUD, photo mode, ads + consent, settings, store listing, trailer | Passes compliance checklist in §10 |
+
+Roughly **3–4 months** of evenings and weekends alongside a full-time job.
+
+## 13. Naming
+
+If `Emberglide` is taken on the Play Store or as a package name, fall back in this order: **Wyrmwind**, **Ashwing**, **Skyhatch**, **Windborne Isle**.
+
+Package id: `com.lightning.android.emberglide` (lowercased — Play package ids are case-sensitive and conventionally all-lowercase).
+
+## 14. Controls
+
+Landscape, two thumbs:
+
+| Control | Placement | Action |
+|---|---|---|
+| Virtual stick | Left thumb | Steer. Pull down past threshold → Dive. Pull up out of a dive → Soar. |
+| Flap | Right thumb | Climb + speed burst, costs stamina |
+| Fire | Right thumb | Held; fire cone |
+| Roar | Right thumb | Scatter / scare / echo hint |
+| Grab | Right thumb | Explicit grab / release |
+
+**Tilt steering ships post-launch**, not at v1.0. It needs its own calibration, dead-zone, recentre and accessibility handling, and it competes with the four-button layout. The stick feel must be locked first.
+
+Editor/desktop bindings for development: WASD or left stick to steer, Space to flap, LMB to fire, R to roar, E to grab.
+
+## 15. Decisions log
+
+Closed questions, with the reasoning that closed them. Do not reopen without a new reason.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Day/night vs baked lighting | Single bake + driven sky/fog/ambient + rotating sun (§11.3) |
+| 2 | Four stage silhouettes | One rigged model, scaled, + attachment props + material variants (§6.4) |
+| 3 | World streaming tech | Deferred to start of Phase 2 (§11.2) |
+| 4 | Fail state | No death; hard impact = tumble, stun, drop cargo (§5.7) |
+| 5 | Frame rate vs thermals | User-selectable Quality + FPS, device-tier default (§4.1) |
+| 6 | Control layout / grab | Stick + 4 buttons, explicit grab (§14) |
+| 7 | XP economy scope | Keep as written, re-tune from playtest data after Phase 4 (§6.3) |
+| 8 | Cloud save / leaderboards | Local-only now, behind `ISaveBackend` for later PGS (§11.5) |
+| 9 | Ground locomotion | Full walk / run / turn (§5.6) |
+| 10 | Tilt controls | Post-launch (§14) |
+| 11 | Roar echo ping | Directional hint only, ~150 m, no outline (§5.4) |
+| 12 | Localisation | English only, TMP, one strong display font (§11.4) |
+| 13 | Hatchling scale | 2.0 m nose-to-tail; island 2000 × 2000 m (§6.1, §7) |
+| 14 | Prey death | Stylised poof, no blood (§7) |
+| 15 | Audio vs size budget | Quality uncompromised; size managed via import settings and PAD (§4.2) |
+| 16 | Leviathan | Ambient forever, never a boss (§7) |
+| 17 | Consumables | Cut; Scales buy cosmetics only (§9) |
+| 18 | Floating origin | Cut — unnecessary at 2 km (§11.2) |
+| 19 | Landmark visibility | Resident impostor layer added (§11.2) |
+| 20 | Camera | Hand-rolled spring arm, no Cinemachine (§11.3) |
+| 21 | Hatchling-only spaces | Permanently one-way; cosmetic-only rule is the safeguard (§6.2) |
+| 22 | Orientation | Landscape, both directions (header) |
+| 23 | Dive-soar cannot beat gliding for range | Add rising air rather than fudge the physics: ridge lift along cliffs + wider thermals. Chains buy speed and terrain; lift buys altitude (§5.1) |

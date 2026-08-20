@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d958e98cda756b4ab6ab4d89d42f325, type: 3}
+  m_Name: DragonStage_Adult
+  m_EditorClassIdentifier: Emberglide.Dragon::Emberglide.Dragon.DragonStageData
+  _stage: 2
+  _xpThreshold: 2400
+  _unlockedBreath: 2
+  _scale: 3.2
+  _bodyLengthMetres: 6.4
+  _wingspanMetres: 9
+  _colliderRadius: 1.9
+  _cruiseSpeed: 27
+  _diveTerminalSpeed: 65
+  _minSpeed: 8
+  _yawRateDegrees: 55
+  _maxBankDegrees: 55
+  _bankRateDegrees: 140
+  _maxPitchDegrees: 64
+  _pitchRateDegrees: 88
+  _glideSinkRate: 3.5
+  _soarEfficiency: 0.76
+  _flapClimbRate: 9
+  _flapForwardImpulse: 11
+  _maxStamina: 165
+  _flapStaminaPerSecond: 30
+  _staminaRegenPerSecond: 14
+  _walkSpeed: 3.8
+  _runSpeed: 9
+  _groundTurnRateDegrees: 100
+  _fireRange: 18
+  _fireConeDegrees: 28
+  _fireRegenPerSecond: 12
+  _maxCarryMassKg: 500
+  _roarRadius: 130
+  _cameraBoomLength: 16
+  _stunImpactSpeed: 30
+  _stunDuration: 1.6
+  _safeLandingSpeed: 17

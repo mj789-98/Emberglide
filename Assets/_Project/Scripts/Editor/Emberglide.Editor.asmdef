@@ -5,7 +5,9 @@
         "Emberglide.Core",
         "Emberglide.World",
         "Emberglide.Dragon",
-        "Unity.InputSystem"
+        "Emberglide.UI",
+        "Unity.InputSystem",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [
         "Editor"

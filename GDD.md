@@ -419,13 +419,15 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 - ✅ Hand-rolled spring-arm camera with speed-driven FOV
 - ✅ Collision → stun → drop cargo (§5.7); graze scrubs speed
 - ✅ Desktop dev controls (keyboard + gamepad)
+- ✅ **Touch controls** — virtual stick + Flap/Fire/Roar/Grab (§14), verified end-to-end: a button press drives Glide→Flap and a stick drag drives 57.5° of pitch. Built on the Input System's on-screen controls pointed at gamepad control paths, so touch arrives through the *same* actions as keyboard and gamepad — there is no second input path to keep in sync.
+- ✅ TextMesh Pro essentials imported (§11.4)
 - ✅ `FlightProbe` instrumentation (§11.6)
 - ✅ Quality / frame-rate policy code (§4.1)
 
 **Still required before Phase 1 can be signed off:**
 
-- ❌ **Touch controls** — on-screen stick + 4 buttons (§14). This is an Android game; the gate cannot honestly be judged on a keyboard.
-- ❌ **A build on a real mid-range Android device** — required by the rule at the top of §12.
+- ❌ **A build on a real mid-range Android device** — required by the rule at the top of §12. Player settings (IL2CPP, ARM64, Vulkan, landscape, package id) are not yet configured.
+- ❌ **Touch controls validated by thumb** — they are wired and proven functional, but nobody has yet flown them on glass. Stick sensitivity tuned for WASD is usually too twitchy for touch.
 - ❌ **Gate criterion 1** — crossing the island without flapping. Flight *feel* confirmed good by the developer on 2026-08-20; the no-flap crossing itself is not yet demonstrated.
 - ❌ **Gate criterion 2** — three outside testers flying 5+ minutes unprompted.
 

@@ -71,6 +71,7 @@ namespace Emberglide.EditorTools
 
             DragonController dragon = BuildDragon(kSpawnPosition, yawDegrees: 45f);
             BuildCamera(dragon);
+            TouchControlsBuilder.Build();
 
             DragonStageDataFactory.EnsureFolder("Assets/_Project/Scenes");
             EditorSceneManager.SaveScene(scene, kScenePath);

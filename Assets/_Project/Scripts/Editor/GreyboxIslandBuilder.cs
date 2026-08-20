@@ -1,4 +1,5 @@
 using Emberglide.Dragon;
+using Emberglide.Dragon.Diagnostics;
 using Emberglide.World;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -358,6 +359,7 @@ namespace Emberglide.EditorTools
             Paint(fin, _landmark);
 
             DragonController controller = dragonObject.AddComponent<DragonController>();
+            DragonInputDebug inputDebug = dragonObject.AddComponent<DragonInputDebug>();
 
             var so = new SerializedObject(controller);
             SerializedProperty stages = so.FindProperty("_stages");
@@ -369,6 +371,10 @@ namespace Emberglide.EditorTools
             so.FindProperty("_modelRoot").objectReferenceValue = modelRoot;
             so.FindProperty("_bodyCollider").objectReferenceValue = body;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            var debugSo = new SerializedObject(inputDebug);
+            debugSo.FindProperty("_dragon").objectReferenceValue = controller;
+            debugSo.ApplyModifiedPropertiesWithoutUndo();
 
             return controller;
         }
@@ -396,6 +402,7 @@ namespace Emberglide.EditorTools
 
             var hudSo = new SerializedObject(hud);
             hudSo.FindProperty("_dragon").objectReferenceValue = dragon;
+            hudSo.FindProperty("_inputDebug").objectReferenceValue = dragon.GetComponent<DragonInputDebug>();
             hudSo.ApplyModifiedPropertiesWithoutUndo();
         }
 

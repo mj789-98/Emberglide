@@ -1,3 +1,4 @@
+using Emberglide.Dragon.Diagnostics;
 using UnityEngine;
 
 namespace Emberglide.Dragon
@@ -9,6 +10,7 @@ namespace Emberglide.Dragon
     public sealed class DragonDebugHud : MonoBehaviour
     {
         [SerializeField] private DragonController _dragon;
+        [SerializeField] private DragonInputDebug _inputDebug;
         [SerializeField] private bool _visible = true;
 
         private GUIStyle _style;
@@ -41,7 +43,7 @@ namespace Emberglide.Dragon
             DragonStageData stage = _dragon.Stage;
             DragonMotor motor = _dragon.Motor;
 
-            GUILayout.BeginArea(new Rect(16f, 16f, 340f, 260f));
+            GUILayout.BeginArea(new Rect(16f, 16f, 420f, 330f));
             GUILayout.Label($"State      {_dragon.CurrentState}", _style);
             GUILayout.Label($"Stage      {stage.Stage}  ({stage.BodyLengthMetres:0.0} m)", _style);
             GUILayout.Label($"Speed      {motor.Speed:0.0} m/s   ({motor.SpeedRatio:0.00}x cruise)", _style);
@@ -51,7 +53,23 @@ namespace Emberglide.Dragon
             GUILayout.Label($"Stamina    {_dragon.Stamina.Normalised * 100f:0}%", _style);
             GUILayout.Label($"Lift       {(_dragon.IsInLift ? $"+{_dragon.LiftClimbRate:0.0} m/s" : "-")}", _style);
             GUILayout.Label($"FPS        {_smoothedFps:0}", _style);
+
+            if (_inputDebug != null)
+            {
+                GUILayout.Space(8f);
+                GUILayout.Label($"Stick      ({_inputDebug.Steer.x:0.00}, {_inputDebug.Steer.y:0.00})", _style);
+                GUILayout.Label(
+                    $"Buttons    FLAP {Lamp(_inputDebug.FlapHeld)}  FIRE {Lamp(_inputDebug.FireHeld)}" +
+                    $"  ROAR {Lamp(_inputDebug.RoarFlashing)}  GRAB {Lamp(_inputDebug.GrabFlashing)}", _style);
+            }
+
             GUILayout.EndArea();
+        }
+
+        /// <summary>Filled lamp for a live input, hollow for idle. Readable at arm's length on a phone.</summary>
+        private static string Lamp(bool on)
+        {
+            return on ? "[#]" : "[ ]";
         }
 
         public void ResetPeak()

@@ -71,8 +71,8 @@ namespace Emberglide.EditorTools
             BuildThermals();
 
             DragonController dragon = BuildDragon(kSpawnPosition, yawDegrees: 45f);
-            BuildCamera(dragon);
             TouchControlsBuilder.Build();
+            BuildCamera(dragon);
 
             DragonStageDataFactory.EnsureFolder("Assets/_Project/Scenes");
             EditorSceneManager.SaveScene(scene, kScenePath);
@@ -398,6 +398,8 @@ namespace Emberglide.EditorTools
             var springArmSo = new SerializedObject(springArm);
             springArmSo.FindProperty("_dragon").objectReferenceValue = dragon;
             springArmSo.FindProperty("_collisionMask").intValue = EmberglideLayers.WorldMask.value;
+            springArmSo.FindProperty("_lookInputSource").objectReferenceValue =
+                Object.FindFirstObjectByType<Emberglide.UI.FreeLookArea>();
             springArmSo.ApplyModifiedPropertiesWithoutUndo();
 
             var hudSo = new SerializedObject(hud);

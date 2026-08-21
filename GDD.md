@@ -428,7 +428,8 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 
 - ✅ **Android player settings** — IL2CPP, ARM64, Vulkan primary with GLES3 fallback, Linear colour, landscape-only (portrait rotation disabled), package id `com.lightning.android.emberglide`. The template's `com.UnityTechnologies.…` identifier was still in place and would have shipped as a Unity Technologies bundle.
 - ✅ **First Android APK built** — succeeded with 0 errors. **34 MB** against the §4 target of <150 MB, so there is generous headroom for art and audio before Play Asset Delivery becomes relevant.
-- ✅ Touch controls confirmed working in the Device Simulator (2026-08-20)
+- ✅ Touch controls confirmed working in the Device Simulator and on a real phone (2026-08-20)
+- ✅ **Free look** — right-half drag surface orbits the camera with auto-recentre (§14). Added after on-device testing showed the fixed chase camera was too restrictive for spotting landmarks.
 
 **Still required before Phase 1 can be signed off:**
 
@@ -462,6 +463,7 @@ Landscape, two thumbs:
 | Fire | Right thumb | Held; fire cone |
 | Roar | Right thumb | Scatter / scare / echo hint |
 | Grab | Right thumb | Explicit grab / release |
+| Free look | Right half of screen, drag on empty space | Orbits the camera around the dragon. Camera-only — it never affects flight. Auto-recentres ~1.1 s after release, because a player who glances sideways must never be left flying blind. The drag surface sits *behind* the button cluster, so a press that lands on a button goes to the button. |
 
 **Tilt steering ships post-launch**, not at v1.0. It needs its own calibration, dead-zone, recentre and accessibility handling, and it competes with the four-button layout. The stick feel must be locked first.
 

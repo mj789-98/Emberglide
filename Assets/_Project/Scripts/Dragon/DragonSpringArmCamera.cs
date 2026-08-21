@@ -1,3 +1,4 @@
+using Emberglide.Core;
 using UnityEngine;
 
 namespace Emberglide.Dragon
@@ -26,6 +27,17 @@ namespace Emberglide.Dragon
         [SerializeField] private float _fovSpeedRatioCap = 2.2f;
         [SerializeField] private float _fovSmoothing = 3f;
 
+        [Header("Free look (GDD 14)")]
+        [Tooltip("Component implementing ILookInput — the right-hand drag surface.")]
+        [SerializeField] private MonoBehaviour _lookInputSource;
+        [Tooltip("Degrees of orbit per one screen-height of drag.")]
+        [SerializeField] private float _lookSensitivity = 220f;
+        [SerializeField] private float _lookPitchMin = -45f;
+        [SerializeField] private float _lookPitchMax = 75f;
+        [Tooltip("Seconds after releasing before the camera swings back behind the dragon.")]
+        [SerializeField] private float _recentreDelay = 1.1f;
+        [SerializeField] private float _recentreSpeed = 2.5f;
+
         [Header("Collision")]
         [SerializeField] private LayerMask _collisionMask = ~0;
         [SerializeField] private float _collisionProbeRadius = 0.4f;
@@ -33,10 +45,57 @@ namespace Emberglide.Dragon
         private Camera _camera;
         private Vector3 _smoothedPosition;
 
+        private ILookInput _lookInput;
+        private float _lookYaw;
+        private float _lookPitch;
+        private float _sinceLookReleased;
+
         private void Awake()
         {
             _camera = GetComponent<Camera>();
             _camera.fieldOfView = _baseFieldOfView;
+            _lookInput = _lookInputSource as ILookInput;
+
+            if (_lookInputSource != null && _lookInput == null)
+            {
+                Debug.LogError($"{_lookInputSource.GetType().Name} does not implement ILookInput.", this);
+            }
+        }
+
+        /// <summary>
+        /// Orbits the camera from drag input, then swings it back behind the dragon once the
+        /// player lets go. The recentre matters more than the look itself: without it a player
+        /// who glances sideways is left flying blind until they manually drag back.
+        /// </summary>
+        private void UpdateFreeLook(float deltaTime)
+        {
+            if (_lookInput == null)
+            {
+                return;
+            }
+
+            Vector2 delta = _lookInput.ConsumeDelta();
+
+            if (_lookInput.IsLooking)
+            {
+                _sinceLookReleased = 0f;
+                _lookYaw += delta.x * _lookSensitivity;
+                // Drag up to raise the camera, which is the convention players expect from
+                // a follow camera rather than an FPS one.
+                _lookPitch = Mathf.Clamp(_lookPitch + (delta.y * _lookSensitivity), _lookPitchMin, _lookPitchMax);
+                _lookYaw = Mathf.Repeat(_lookYaw + 180f, 360f) - 180f;
+                return;
+            }
+
+            _sinceLookReleased += deltaTime;
+            if (_sinceLookReleased < _recentreDelay)
+            {
+                return;
+            }
+
+            float t = 1f - Mathf.Exp(-_recentreSpeed * deltaTime);
+            _lookYaw = Mathf.Lerp(_lookYaw, 0f, t);
+            _lookPitch = Mathf.Lerp(_lookPitch, 0f, t);
         }
 
         private void Start()
@@ -57,6 +116,7 @@ namespace Emberglide.Dragon
             }
 
             float dt = Time.deltaTime;
+            UpdateFreeLook(dt);
             Vector3 desired = DesiredPosition(out Vector3 pivot);
 
             _smoothedPosition = Vector3.Lerp(_smoothedPosition, desired, 1f - Mathf.Exp(-_positionSmoothing * dt));
@@ -80,7 +140,22 @@ namespace Emberglide.Dragon
             // hard banks, which is the difference between readable flight and nausea.
             Vector3 behind = -target.forward * boom;
             Vector3 lift = Vector3.up * (boom * _boomHeightRatio);
-            return pivot + behind + lift;
+            Vector3 boomVector = behind + lift;
+
+            if (Mathf.Abs(_lookYaw) > 0.01f || Mathf.Abs(_lookPitch) > 0.01f)
+            {
+                // Pitch about the boom's own horizontal axis, then yaw about world up, so the
+                // orbit stays level with the horizon no matter how hard the dragon is banking.
+                Vector3 pitchAxis = Vector3.Cross(Vector3.up, boomVector);
+                if (pitchAxis.sqrMagnitude > 0.0001f)
+                {
+                    boomVector = Quaternion.AngleAxis(_lookPitch, pitchAxis.normalized) * boomVector;
+                }
+
+                boomVector = Quaternion.AngleAxis(_lookYaw, Vector3.up) * boomVector;
+            }
+
+            return pivot + boomVector;
         }
 
         private Vector3 ResolveCollision(Vector3 pivot, Vector3 desired)

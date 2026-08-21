@@ -64,10 +64,38 @@ namespace Emberglide.EditorTools
             rootSo.FindProperty("_canvas").objectReferenceValue = canvas;
             rootSo.ApplyModifiedPropertiesWithoutUndo();
 
+            // Order matters: the look surface is created first so it sits behind the buttons
+            // in the hierarchy. uGUI raycasts topmost-first, so a press on FLAP goes to FLAP
+            // and only empty right-hand space becomes a camera drag.
+            BuildFreeLookArea(root.transform);
             BuildStick(root.transform);
             BuildButtons(root.transform);
 
             return root;
+        }
+
+        /// <summary>
+        /// Invisible drag surface over the right half of the screen (GDD 14). Transparent but
+        /// still a raycast target — an Image with zero alpha receives pointer events, which is
+        /// exactly what an invisible gesture area needs.
+        /// </summary>
+        private static void BuildFreeLookArea(Transform parent)
+        {
+            var go = new GameObject("FreeLookArea", typeof(RectTransform));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+
+            // Right half, full height.
+            rect.anchorMin = new Vector2(0.5f, 0f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            Image surface = go.AddComponent<Image>();
+            surface.color = new Color(0f, 0f, 0f, 0f);
+            surface.raycastTarget = true;
+
+            go.AddComponent<FreeLookArea>();
         }
 
         private static void BuildStick(Transform parent)

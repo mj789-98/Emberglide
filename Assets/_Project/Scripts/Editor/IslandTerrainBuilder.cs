@@ -1,0 +1,282 @@
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+
+namespace Emberglide.EditorTools
+{
+    /// <summary>
+    /// Generates the island as authored mesh terrain (GDD 11.2 option A) at its real 2 km scale.
+    ///
+    /// This is a *starting point for hand sculpting*, not procedural generation — GDD 3 rules
+    /// out procedural terrain, and rightly so. Nothing here runs at runtime: it emits a mesh
+    /// asset you then shape by hand. The shape is authored, in code, to the GDD 7 region
+    /// layout; the noise only breaks up straight edges.
+    ///
+    /// It exists because a 2 km island cannot be downloaded. Premade island models are a few
+    /// thousand triangles covering 50–100 m — scaled to 2 km each triangle spans 30–60 m, which
+    /// at 75 m/s dive speed reads as giant flat facets.
+    ///
+    /// Terrain is chunked so frustum culling has something to work with, and coloured per-vertex
+    /// so it costs no texture memory at all.
+    /// </summary>
+    public static class IslandTerrainBuilder
+    {
+        private const string kRootName = "IslandTerrain";
+        private const string kMeshFolder = "Assets/_Project/Art/Environment/IslandMesh";
+        private const string kMaterialPath = "Assets/_Project/Art/Environment/IslandMesh/Terrain.mat";
+
+        private const float kExtent = 2000f;
+        private const int kChunks = 8;
+        private const int kQuadsPerChunk = 32;
+
+        // GDD 7 dimensions.
+        private const float kSeaLevel = 0f;
+        private const float kCalderaRim = 380f;
+
+        private static readonly Color kSand = new Color(0.80f, 0.72f, 0.50f);
+        private static readonly Color kGrass = new Color(0.33f, 0.48f, 0.26f);
+        private static readonly Color kJungle = new Color(0.24f, 0.40f, 0.22f);
+        private static readonly Color kRock = new Color(0.42f, 0.40f, 0.38f);
+        private static readonly Color kSnow = new Color(0.86f, 0.88f, 0.92f);
+        private static readonly Color kLava = new Color(0.35f, 0.16f, 0.12f);
+
+        [MenuItem("Emberglide/Phase 2/Build Island Terrain", priority = 60)]
+        public static void Build()
+        {
+            DragonStageDataFactory.EnsureFolder(kMeshFolder);
+
+            GameObject existing = GameObject.Find(kRootName);
+            if (existing != null)
+            {
+                Object.DestroyImmediate(existing);
+            }
+
+            Material material = GetOrCreateMaterial();
+            var root = new GameObject(kRootName).transform;
+
+            int totalTris = 0;
+            for (int cz = 0; cz < kChunks; cz++)
+            {
+                for (int cx = 0; cx < kChunks; cx++)
+                {
+                    Mesh mesh = BuildChunkMesh(cx, cz);
+                    if (mesh == null)
+                    {
+                        continue;
+                    }
+
+                    totalTris += mesh.triangles.Length / 3;
+                    AssetDatabase.CreateAsset(mesh, $"{kMeshFolder}/Chunk_{cx}_{cz}.asset");
+
+                    var go = new GameObject($"Chunk_{cx}_{cz}", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+                    go.transform.SetParent(root, false);
+                    go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    go.GetComponent<MeshRenderer>().sharedMaterial = material;
+                    go.GetComponent<MeshCollider>().sharedMesh = mesh;
+                    GameObjectUtility.SetStaticEditorFlags(go,
+                        StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic |
+                        StaticEditorFlags.OccludeeStatic);
+                }
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Emberglide: island terrain built — {kChunks * kChunks} chunks, {totalTris} triangles, " +
+                      $"{kExtent}m across. Hand-sculpt from here.");
+        }
+
+        private static Mesh BuildChunkMesh(int chunkX, int chunkZ)
+        {
+            int verts = kQuadsPerChunk + 1;
+            float chunkSize = kExtent / kChunks;
+            float step = chunkSize / kQuadsPerChunk;
+            float originX = (-kExtent * 0.5f) + (chunkX * chunkSize);
+            float originZ = (-kExtent * 0.5f) + (chunkZ * chunkSize);
+
+            var positions = new Vector3[verts * verts];
+            var colours = new Color[verts * verts];
+            var triangles = new List<int>(kQuadsPerChunk * kQuadsPerChunk * 6);
+
+            for (int z = 0; z < verts; z++)
+            {
+                for (int x = 0; x < verts; x++)
+                {
+                    float worldX = originX + (x * step);
+                    float worldZ = originZ + (z * step);
+                    float height = SampleHeight(worldX, worldZ);
+
+                    int index = (z * verts) + x;
+                    positions[index] = new Vector3(worldX, height, worldZ);
+                    colours[index] = SampleColour(worldX, worldZ, height);
+                }
+            }
+
+            for (int z = 0; z < kQuadsPerChunk; z++)
+            {
+                for (int x = 0; x < kQuadsPerChunk; x++)
+                {
+                    int i = (z * verts) + x;
+
+                    // Skip quads entirely below the sea — no point paying for hidden seabed.
+                    float maxCorner = Mathf.Max(
+                        Mathf.Max(positions[i].y, positions[i + 1].y),
+                        Mathf.Max(positions[i + verts].y, positions[i + verts + 1].y));
+
+                    if (maxCorner < kSeaLevel - 12f)
+                    {
+                        continue;
+                    }
+
+                    triangles.Add(i);
+                    triangles.Add(i + verts);
+                    triangles.Add(i + verts + 1);
+
+                    triangles.Add(i);
+                    triangles.Add(i + verts + 1);
+                    triangles.Add(i + 1);
+                }
+            }
+
+            if (triangles.Count == 0)
+            {
+                return null;
+            }
+
+            var mesh = new Mesh { name = $"IslandChunk_{chunkX}_{chunkZ}" };
+            mesh.SetVertices(positions);
+            mesh.SetColors(colours);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            mesh.Optimize();
+            return mesh;
+        }
+
+        /// <summary>
+        /// The island's shape, authored to the GDD 7 regions. Each region is an explicit
+        /// contribution rather than a noise field, so the layout is the one the design calls
+        /// for and can be edited region by region.
+        /// </summary>
+        private static float SampleHeight(float x, float z)
+        {
+            float distanceFromCentre = new Vector2(x, z).magnitude;
+            float height = 70f;
+
+            // Starting cliffs (NW) — a raised plateau with a hard edge to launch from.
+            height += Plateau(x, z, new Vector2(-620f, -600f), 300f, 150f, 120f);
+
+            // North ridge — the island's biggest wall, and its best ridge lift.
+            height += Ridge(x, z, new Vector2(-120f, 640f), new Vector2(760f, 190f), 250f);
+
+            // Volcanic caldera (E) — cone with a crater bitten out of the top.
+            height += Caldera(x, z, new Vector2(620f, 180f), 420f, kCalderaRim);
+
+            // Jungle basin (centre) — pushed down so it reads as a bowl between the highlands.
+            height -= Basin(x, z, new Vector2(-80f, -120f), 400f, 40f);
+
+            // Coastal shelf (S) for the fishing village — deliberately flat and low.
+            height -= Basin(x, z, new Vector2(-180f, -760f), 260f, 25f);
+
+            // Break up the straight edges. Low amplitude on purpose: this is texture, not shape.
+            height += (Mathf.PerlinNoise(x * 0.0016f + 11.3f, z * 0.0016f + 4.7f) - 0.5f) * 46f;
+            height += (Mathf.PerlinNoise(x * 0.0075f + 2.1f, z * 0.0075f + 9.4f) - 0.5f) * 11f;
+
+            // Coastline. This has to scale the WHOLE height and then drive it below sea level,
+            // not just the base layer — otherwise noise and regions keep the outer ring hovering
+            // around y=0 and the island ends in a flat shelf at the square map edge instead of
+            // sinking into the water. Wobble the radius so the coast is not a perfect circle.
+            float bearingNoise = Mathf.PerlinNoise((x * 0.0009f) + 31.7f, (z * 0.0009f) + 18.2f) - 0.5f;
+            float coastRadius = 760f + (bearingNoise * 260f);
+            float coast = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(coastRadius, coastRadius + 240f, distanceFromCentre));
+
+            return (height * coast) - ((1f - coast) * 90f);
+        }
+
+        private static float Plateau(float x, float z, Vector2 centre, float radius, float falloff, float height)
+        {
+            float d = Vector2.Distance(new Vector2(x, z), centre);
+            return height * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(radius, radius + falloff, d));
+        }
+
+        private static float Ridge(float x, float z, Vector2 centre, Vector2 halfSize, float height)
+        {
+            float dx = Mathf.Abs(x - centre.x) / halfSize.x;
+            float dz = Mathf.Abs(z - centre.y) / halfSize.y;
+            float d = Mathf.Max(dx, dz);
+            return height * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.45f, 1f, d));
+        }
+
+        private static float Caldera(float x, float z, Vector2 centre, float radius, float rimHeight)
+        {
+            float d = Vector2.Distance(new Vector2(x, z), centre);
+            float cone = rimHeight * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(radius * 0.35f, radius * 1.6f, d));
+
+            // Crater: scoop the middle back out, leaving a rim to perch on.
+            float crater = 150f * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0f, radius * 0.34f, d));
+            return cone - crater;
+        }
+
+        private static float Basin(float x, float z, Vector2 centre, float radius, float depth)
+        {
+            float d = Vector2.Distance(new Vector2(x, z), centre);
+            return depth * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(radius * 0.4f, radius * 1.5f, d));
+        }
+
+        /// <summary>Colour by altitude and slope. Steep ground is rock regardless of height.</summary>
+        private static Color SampleColour(float x, float z, float height)
+        {
+            const float sample = 6f;
+            float hx = SampleHeight(x + sample, z) - SampleHeight(x - sample, z);
+            float hz = SampleHeight(x, z + sample) - SampleHeight(x, z - sample);
+            float slope = new Vector2(hx, hz).magnitude / (sample * 2f);
+
+            if (Vector2.Distance(new Vector2(x, z), new Vector2(620f, 180f)) < 130f && height > 180f)
+            {
+                return kLava;
+            }
+
+            Color byHeight;
+            if (height < 6f)
+            {
+                byHeight = kSand;
+            }
+            else if (height < 60f)
+            {
+                byHeight = kJungle;
+            }
+            else if (height < 210f)
+            {
+                byHeight = kGrass;
+            }
+            else if (height < 330f)
+            {
+                byHeight = kRock;
+            }
+            else
+            {
+                byHeight = kSnow;
+            }
+
+            return Color.Lerp(byHeight, kRock, Mathf.Clamp01(slope * 1.5f));
+        }
+
+        private static Material GetOrCreateMaterial()
+        {
+            Material existing = AssetDatabase.LoadAssetAtPath<Material>(kMaterialPath);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            Shader shader = Shader.Find("Emberglide/TerrainVertexColor");
+            if (shader == null)
+            {
+                Debug.LogWarning("Emberglide/TerrainVertexColor not found; falling back to URP Lit (vertex colours will be ignored).");
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+
+            var material = new Material(shader) { name = "Terrain" };
+            AssetDatabase.CreateAsset(material, kMaterialPath);
+            return material;
+        }
+    }
+}

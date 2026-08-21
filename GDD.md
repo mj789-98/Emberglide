@@ -444,7 +444,7 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 
 **Still required before Phase 1 can be signed off:**
 
-- ❌ **Free look flown on device** — added after the first phone test, so the handset has never run it. Sensitivity (220°/screen-height) is a guess until a thumb says otherwise.
+- ✅ **Free look flown on device** — confirmed good by the developer (2026-08-21). Sensitivity and recentre timing to be refined later; not blocking.
 - ❌ **Gate criterion 1** — an island crossing with no flapping. Flight *feel* was confirmed good by the developer on device (2026-08-20), but the no-flap crossing itself has not been demonstrated.
 - ❌ **Gate criterion 2** — three outside testers flying 5+ minutes unprompted.
 - ❌ **Sustained frame rate and thermal behaviour** — §4 requires no throttle across a 10-minute session; nothing has run that long on hardware.
@@ -455,6 +455,22 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 - Ground-collision response at glancing angles is crude.
 - `GroundState` exists and functions but has no animation and is untested; real ground locomotion is Phase 3 work (§5.6).
 - Sink rate is constant regardless of speed. A real glide polar (sink rising with airspeed) would make speed management meaningful and give dive-soar chains more reason to exist — see §5.1.
+
+### 12.2 Phase 2 approach — measure before architecting
+
+**Phase 2 starts with a measurement, not an architecture.** §11.2 assumed chunk streaming is required, but that was never validated. A hand-crafted 2 km island at mobile-tier detail is well within what phones ship fully loaded, and chunk streaming is weeks of work plus a permanent complexity tax on every future world edit. Phase 2's own sign-off criterion — *"holds the selected frame rate flying at max speed across the island"* — is a measurement. So we take it first, and let the numbers decide whether streaming is built at all.
+
+**The stress test** (`Emberglide/Phase 2/Add Stress Props`) populates the grey-box at roughly real island density: ~2,400 props over the land area, each with a two-tier LOD group (≈768 tris → 12 tris → culled) and a GPU-instanced material, shadows off. Total scene renderers go from 123 to ~5,000. This mirrors how foliage and rocks would actually ship (§11.3), so the number means something.
+
+**Read the 1% low, not the mean.** A build averaging 60 fps while hitching to 20 every few seconds feels broken; the mean hides exactly the thing players notice. `PerformanceHud` reports mean, 1% low and worst frame, and ships in device builds because that is the only way to read them without a tethered profiler.
+
+**Preliminary editor reading** (2026-08-21, High quality, *not* representative of a phone — editor overhead inflates it and desktop hardware deflates it): mean 52 fps, 1% low 28 fps. Enough to say the populated island is not free, not enough to conclude anything. The device number is the one that counts.
+
+Decision rule once the device number is in:
+
+- **Holds target with headroom** → skip chunk streaming entirely. Keep the world one scene, spend Phase 2 on the landmark impostor layer and LOD/batching discipline instead.
+- **Close but hitching** → fix LODs, culling, batching and fog distance first. These are cheaper than streaming and usually sufficient.
+- **Genuinely over budget** → build streaming, and let the profile say what granularity is needed. The §11.2 constraints still apply: velocity-vector prefetch, ~512 m cells (256 m gives only 3.4 s of warning at 75 m/s), hysteresis, and a resident landmark impostor layer.
 
 ## 13. Naming
 

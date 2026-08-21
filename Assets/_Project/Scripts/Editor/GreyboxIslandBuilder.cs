@@ -394,6 +394,7 @@ namespace Emberglide.EditorTools
             springArm.SetTarget(dragon);
 
             DragonDebugHud hud = cameraObject.AddComponent<DragonDebugHud>();
+            cameraObject.AddComponent<Emberglide.Core.PerformanceHud>();
 
             var springArmSo = new SerializedObject(springArm);
             springArmSo.FindProperty("_dragon").objectReferenceValue = dragon;

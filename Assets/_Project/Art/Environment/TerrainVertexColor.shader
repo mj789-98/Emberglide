@@ -89,9 +89,12 @@ Shader "Emberglide/TerrainVertexColor"
                 half3 lighting = mainLight.color * (ndotl * mainLight.shadowAttenuation);
 
                 // Ambient is scaled down for the same reason: it is fill, not a second sun.
-                half3 ambient = SampleSH(normalWS) * 0.45h;
+                half3 ambient = SampleSH(normalWS) * 0.35h;
                 half3 albedo = input.color.rgb;
-                half3 colour = albedo * (lighting + ambient);
+
+                // Keep the combined multiplier near 1.0. Letting sun + ambient reach ~1.6x was
+                // washing mid-tone rock out to cream and flattening the whole palette.
+                half3 colour = albedo * min(lighting * 0.85h + ambient, 1.15h);
 
                 colour = MixFog(colour, input.fogFactor);
                 return half4(colour, 1.0h);

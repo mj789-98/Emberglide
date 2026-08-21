@@ -32,23 +32,32 @@ namespace Emberglide.EditorTools
         private static readonly Vector3 kSpawnPosition = new Vector3(-380f, 210f, -360f);
         private const float kSpawnClearRadius = 120f;
 
+        private const string kSilverCats = "Assets/Silver_Cats/Hand_Painted_Nature_Kit_LITE/Prefabs";
+
+        // Silver Cats trees carry the vegetation: all 8 prefabs share just two URP materials
+        // (Atlas + Bark), so the whole forest batches, and they run 23-865 triangles each.
+        // Polytope supplies the rocks, which that kit does not include.
         private static readonly string[] kLowlandTrees =
         {
-            "Trees/PT_Fruit_Tree_01_green", "Trees/PT_Fruit_Tree_01_apples",
-            "Trees/PT_Fruit_Tree_01_pears", "Trees/PT_Fruit_Tree_01_plums",
-            "Shrubs/PT_Generic_Shrub_01_green"
+            kSilverCats + "/Cedar_Tree_03.prefab",
+            kSilverCats + "/Larch_Tree.prefab",
+            kSilverCats + "/Plantain.prefab",
+            kSilverCats + "/Fern.prefab"
         };
 
         private static readonly string[] kHighlandTrees =
         {
-            "Trees/PT_Pine_Tree_03_green", "Trees/PT_Pine_Tree_03_dead",
-            "Trees/PT_Pine_Tree_03_stump", "Shrubs/PT_Generic_Shrub_01_dead"
+            kSilverCats + "/Pine_Tree.prefab",
+            kSilverCats + "/Larch_Tree.prefab",
+            kSilverCats + "/Stump.prefab"
         };
 
         private static readonly string[] kRocks =
         {
-            "Rocks/PT_Generic_Rock_01", "Rocks/PT_Menhir_Rock_02",
-            "Rocks/PT_River_Rock_Pile_02", "Rocks/PT_Ore_Rock_01"
+            kPolytopeFolder + "/Rocks/PT_Generic_Rock_01.prefab",
+            kPolytopeFolder + "/Rocks/PT_Menhir_Rock_02.prefab",
+            kPolytopeFolder + "/Rocks/PT_River_Rock_Pile_02.prefab",
+            kPolytopeFolder + "/Rocks/PT_Ore_Rock_01.prefab"
         };
 
         [MenuItem("Emberglide/Phase 2/Dress Island With Nature Kit", priority = 51)]
@@ -216,9 +225,8 @@ namespace Emberglide.EditorTools
 
             foreach (string name in names)
             {
-                // Prefer the Polytope prefab; fall back to the Kenney FBX of the same name.
-                var asset = AssetDatabase.LoadAssetAtPath<GameObject>($"{kPolytopeFolder}/{name}.prefab")
-                            ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{kKenneyFolder}/{name}.fbx");
+                // Entries are full asset paths, so packs can be mixed freely.
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(name);
 
                 if (asset != null)
                 {

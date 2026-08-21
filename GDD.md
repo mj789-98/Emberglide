@@ -44,7 +44,7 @@ Do **not** build these. They are out of scope for v1.0 and any suggestion to add
 | Metric | Target | Hard limit |
 |---|---|---|
 | Frame rate | **User-selectable 30/60**, device-tier default (see §4.1) | Must be *stable* at the selected rate |
-| Download size (AAB) | < 150 MB | **200 MB (Google Play base-install cap)** — beyond this requires Play Asset Delivery |
+| Download size (AAB) | **Relaxed — see §4.3** | **200 MB (Google Play base-install cap)** — beyond this requires Play Asset Delivery |
 | RAM | < 900 MB | 1.2 GB |
 | Draw calls (per frame) | < 120 | 200 |
 | Tris on screen | < 350k | 500k |
@@ -75,6 +75,19 @@ Audio source quality is **not** to be compromised for size. Size is managed thro
 - Mono for anything positional; stereo reserved for music and 2D ambience.
 
 If the build crosses ~150 MB, move art and audio into **Play Asset Delivery** install-time packs rather than degrading quality. Flag this the moment the threshold is crossed, not at submission.
+
+### 4.3 Download size relaxed (2026-08-21)
+
+**Developer decision: prioritise visual quality over the 150 MB download target.** Lower-end devices get quality tiers later rather than the whole project being held to a small download. This reverses the original "download size matters more than visual fidelity" stance for the *size* half only.
+
+What this does and does not change:
+
+- **Relaxed:** the <150 MB AAB target. Large source assets are acceptable if they make the game look good.
+- **Still hard — Google Play's 200 MB base-install cap.** This is a platform limit, not a preference. Crossing it requires **Play Asset Delivery** install-time packs (§4.2). That is a delivery-mechanism change to plan for, not something a quality slider fixes.
+- **Still hard — the §4 RAM ceiling (<900 MB target, 1.2 GB limit).** Download size and memory are different constraints, and conflating them is what took the Editor down on 2026-08-21: a single 250 MB `.hdr` skybox in Ultimate Nature – Starter tried to allocate **1 GB** as an uncompressed image and crashed Unity on a 16 GB desktop. No quality tier saves an asset that cannot be loaded at all. **Assets must still be vetted for texture memory, not just file size.**
+- **Still hard — fill rate on low-end GPUs.** Alpha-tested foliage and overdraw cost frame rate regardless of download size.
+
+Practical rule going forward: import assets freely for looks, but check the **largest single texture** in any pack before importing it, and downscale or delete anything that would blow the memory ceiling.
 
 ## 5. Core mechanics
 

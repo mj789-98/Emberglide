@@ -34,9 +34,9 @@ namespace Emberglide.EditorTools
         private const float kCalderaRim = 380f;
 
         private static readonly Color kSand = new Color(0.80f, 0.72f, 0.50f);
-        private static readonly Color kGrass = new Color(0.33f, 0.48f, 0.26f);
+        private static readonly Color kGrass = new Color(0.30f, 0.44f, 0.23f);
         private static readonly Color kJungle = new Color(0.24f, 0.40f, 0.22f);
-        private static readonly Color kRock = new Color(0.42f, 0.40f, 0.38f);
+        private static readonly Color kRock = new Color(0.33f, 0.31f, 0.29f);
         private static readonly Color kSnow = new Color(0.86f, 0.88f, 0.92f);
         private static readonly Color kLava = new Color(0.35f, 0.16f, 0.12f);
 
@@ -224,7 +224,10 @@ namespace Emberglide.EditorTools
         /// <summary>Colour by altitude and slope. Steep ground is rock regardless of height.</summary>
         private static Color SampleColour(float x, float z, float height)
         {
-            const float sample = 6f;
+            // Sample wide. At ±6m this measured the high-frequency noise rather than the
+            // landform, giving gradients of ~1.0-1.5 everywhere and painting the whole island
+            // as cliff rock. 30m reflects the shape a dragon actually sees.
+            const float sample = 30f;
             float hx = SampleHeight(x + sample, z) - SampleHeight(x - sample, z);
             float hz = SampleHeight(x, z + sample) - SampleHeight(x, z - sample);
             float slope = new Vector2(hx, hz).magnitude / (sample * 2f);
@@ -243,11 +246,11 @@ namespace Emberglide.EditorTools
             {
                 byHeight = kJungle;
             }
-            else if (height < 210f)
+            else if (height < 275f)
             {
                 byHeight = kGrass;
             }
-            else if (height < 330f)
+            else if (height < 355f)
             {
                 byHeight = kRock;
             }
@@ -256,7 +259,13 @@ namespace Emberglide.EditorTools
                 byHeight = kSnow;
             }
 
-            return Color.Lerp(byHeight, kRock, Mathf.Clamp01(slope * 1.5f));
+            // Only genuinely steep faces turn to rock. The previous `slope * 1.5` saturated at
+            // a gradient of 0.67, which the terrain noise alone exceeds nearly everywhere â€” so
+            // every vertex came out kRock and the whole island rendered as flat pale grey,
+            // hiding the height banding entirely. Measured before fixing: vertex colours were
+            // (0.420, 0.400, 0.380) from the shoreline to the ridge.
+            float rockBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.05f, slope));
+            return Color.Lerp(byHeight, kRock, rockBlend);
         }
 
         private static Material GetOrCreateMaterial()

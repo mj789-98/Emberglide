@@ -79,7 +79,13 @@ namespace Emberglide.EditorTools
                 float x = Random.Range(-kIslandExtent * 0.48f, kIslandExtent * 0.48f);
                 float z = Random.Range(-kIslandExtent * 0.48f, kIslandExtent * 0.48f);
 
-                if (!Physics.Raycast(new Vector3(x, 900f, z), Vector3.down, out RaycastHit hit, 1400f))
+                // QueryTriggerInteraction.Ignore is not optional here. Thermals and ridge lift
+                // are trigger volumes hundreds of metres tall — the caldera thermal tops out at
+                // 690 m — and Physics.queriesHitTriggers defaults to true. Without this the
+                // raycast "lands" on invisible air and the prop hangs in the sky. The layer mask
+                // is a second guard so this cannot regress if the project default changes.
+                if (!Physics.Raycast(new Vector3(x, 900f, z), Vector3.down, out RaycastHit hit, 1400f,
+                        EmberglideLayers.WorldMask, QueryTriggerInteraction.Ignore))
                 {
                     continue;
                 }
@@ -108,8 +114,44 @@ namespace Emberglide.EditorTools
 
             Random.state = previous;
 
+            int floating = CountFloatingProps(root);
+
             Debug.Log($"Emberglide: dressed island with {placed} props " +
-                      $"({kAttempts} attempts). Save the scene to keep it.");
+                      $"({kAttempts} attempts), {floating} floating. Save the scene to keep it.");
+        }
+
+        /// <summary>
+        /// Counts props left hanging above the ground, and deletes them.
+        ///
+        /// Worth doing rather than trusting the placement code: props have floated twice
+        /// already — once from raycasts hitting grey-box geometry that was later deleted, and
+        /// once from raycasts hitting thermal trigger volumes. This turns "it looks fine" into
+        /// a number, and any number above zero is a bug.
+        /// </summary>
+        private static int CountFloatingProps(Transform root)
+        {
+            const float kMaxDrop = 3f;
+            var doomed = new List<GameObject>();
+
+            foreach (Transform child in root)
+            {
+                Vector3 from = child.position + (Vector3.up * 2f);
+
+                bool grounded = Physics.Raycast(from, Vector3.down, out RaycastHit hit, kMaxDrop + 2f,
+                    EmberglideLayers.WorldMask, QueryTriggerInteraction.Ignore);
+
+                if (!grounded || hit.distance > kMaxDrop + 2f)
+                {
+                    doomed.Add(child.gameObject);
+                }
+            }
+
+            foreach (GameObject go in doomed)
+            {
+                Object.DestroyImmediate(go);
+            }
+
+            return doomed.Count;
         }
 
         [MenuItem("Emberglide/Phase 2/Clear Island Dressing", priority = 52)]

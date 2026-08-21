@@ -49,7 +49,10 @@ namespace Emberglide.EditorTools
                 float x = Random.Range(-kIslandExtent * 0.48f, kIslandExtent * 0.48f);
                 float z = Random.Range(-kIslandExtent * 0.48f, kIslandExtent * 0.48f);
 
-                if (!Physics.Raycast(new Vector3(x, 900f, z), Vector3.down, out RaycastHit hit, 1400f))
+                // Ignore triggers: thermals and ridge lift are tall invisible volumes, and a
+                // raycast that hits one leaves the prop hanging in mid-air.
+                if (!Physics.Raycast(new Vector3(x, 900f, z), Vector3.down, out RaycastHit hit, 1400f,
+                        EmberglideLayers.WorldMask, QueryTriggerInteraction.Ignore))
                 {
                     continue;
                 }

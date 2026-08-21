@@ -179,7 +179,10 @@ namespace Emberglide.EditorTools
                 }
 
                 // Drop each rock onto whatever terrain is beneath it.
-                if (!Physics.Raycast(new Vector3(x, 800f, z), Vector3.down, out RaycastHit hit, 1200f))
+                // Ignore triggers: thermal and ridge-lift volumes are tall and invisible, and a
+                // raycast that hits one leaves the rock hanging in mid-air.
+                if (!Physics.Raycast(new Vector3(x, 800f, z), Vector3.down, out RaycastHit hit, 1200f,
+                        EmberglideLayers.WorldMask, QueryTriggerInteraction.Ignore))
                 {
                     continue;
                 }

@@ -389,6 +389,17 @@ The Unity CLI drives it headlessly, with no hands on the keyboard:
 unity command eval --code "Emberglide.Dragon.Diagnostics.FlightProbe.RunGlideBaseline(24f);"
 ```
 
+### 11.7 Android install workflow
+
+Sideloading a new build over an old one has produced a **package conflict**, requiring the old app to be uninstalled first (2026-08-21). Both builds carried an identical signature — the standard Android Debug certificate, from a keystore unchanged since 2022 — so a signature mismatch is ruled out. The likeliest remaining cause is the OEM ROM refusing an update that arrives from a different installer source than the original; MIUI and similar skins do this routinely.
+
+Consequences and mitigations:
+
+- **`bundleVersionCode` auto-increments on every Android build** (`BuildVersionIncrementer`). It was previously stuck at 1 forever, which made two APKs indistinguishable on the device, and Play rejects uploads whose version code has not increased (§10).
+- **`adb install -r` over USB is the reliable path** — an in-place update that avoids installer-source checks. Browser sideload over LAN is the fallback when the phone is not tethered.
+- **This becomes a real problem at Phase 4.** Once save data exists (§11.5), uninstalling in order to update wipes XP, stage and discovery progress — all of it one-time-only and unrecoverable by design. Either the install route is fixed before then, or testing needs a save-export path.
+- Signing is still the **debug certificate**. A release keystore is required before any Play upload, and must be created by the developer through Unity's Keystore Manager since it carries a password.
+
 ## 12. Build order
 
 Each phase ends in a playable build on a real mid-range Android device. Do not start a phase before the previous one is signed off.

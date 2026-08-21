@@ -433,11 +433,10 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 
 **Still required before Phase 1 can be signed off:**
 
-- ❌ **Flown on a real mid-range Android device** — the APK exists but has not been installed and flown. The simulator proves the layout responds; it says nothing about thermals, sustained frame rate, or how the stick feels under an actual thumb.
-- ❌ **Gate criterion 1** — a no-flap island crossing, on device.
+- ❌ **Free look flown on device** — added after the first phone test, so the handset has never run it. Sensitivity (220°/screen-height) is a guess until a thumb says otherwise.
+- ❌ **Gate criterion 1** — an island crossing with no flapping. Flight *feel* was confirmed good by the developer on device (2026-08-20), but the no-flap crossing itself has not been demonstrated.
 - ❌ **Gate criterion 2** — three outside testers flying 5+ minutes unprompted.
-- ❌ **Gate criterion 1** — crossing the island without flapping. Flight *feel* confirmed good by the developer on 2026-08-20; the no-flap crossing itself is not yet demonstrated.
-- ❌ **Gate criterion 2** — three outside testers flying 5+ minutes unprompted.
+- ❌ **Sustained frame rate and thermal behaviour** — §4 requires no throttle across a 10-minute session; nothing has run that long on hardware.
 
 **Known rough edges, deliberately not yet addressed:**
 

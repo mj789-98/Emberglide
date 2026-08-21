@@ -402,7 +402,15 @@ The Unity CLI drives it headlessly, with no hands on the keyboard:
 unity command eval --code "Emberglide.Dragon.Diagnostics.FlightProbe.RunGlideBaseline(24f);"
 ```
 
-### 11.7 Android install workflow
+### 11.7 Profiling notes
+
+**`get_performance_stats` reports stale draw-call and triangle counts.** Measured 2026-08-21: `drawCalls` and `triangles` returned byte-identical values with Play mode running and stopped (20,924 / 230,674), while `cpuFrameTimeMs` correctly fell from 18 ms to 0.6 ms. Only the frame timings are live. Do not tune against the draw-call figure from this API — it nearly sent a whole optimisation pass in the wrong direction.
+
+**Trustworthy in-editor reading (2026-08-21):** CPU frame 18–22 ms, GPU frame 5–6 ms. The game is **CPU-bound with the GPU roughly three-quarters idle**, which points at draw-call submission and script cost rather than fill rate or shading. Editor overhead inflates CPU, so treat this as a shape, not a number.
+
+For real figures use `PerformanceHud` in a device build (§11.6), which reports mean, 1% low and worst frame, and is the only source that reflects the actual target hardware.
+
+### 11.8 Android install workflow
 
 Sideloading a new build over an old one has produced a **package conflict**, requiring the old app to be uninstalled first (2026-08-21). Both builds carried an identical signature — the standard Android Debug certificate, from a keystore unchanged since 2022 — so a signature mismatch is ruled out. The likeliest remaining cause is the OEM ROM refusing an update that arrives from a different installer source than the original; MIUI and similar skins do this routinely.
 

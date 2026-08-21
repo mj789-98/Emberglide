@@ -5,7 +5,7 @@
 **Platform:** Android (Google Play), **landscape only** (auto-rotate between landscape-left and landscape-right)
 **Engine:** Unity 6 LTS (6000.4.0f1), Universal Render Pipeline (mobile settings)
 **Developer:** Manas Joshi (MJ4410)
-**Status:** Phase 1 (Flight feel) in progress — see §12.1. Last updated 2026-08-20.
+**Status:** Phase 1 (Flight feel) substantially built, gate **not** signed off; Phase 2 (Tech spine) started ahead of that sign-off by developer decision — see §12.1 and §12.2. Last updated 2026-08-21.
 **Document owner:** this file is the single source of truth. If code and this doc disagree, update this doc in the same commit.
 
 ---

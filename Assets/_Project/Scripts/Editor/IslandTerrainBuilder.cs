@@ -156,7 +156,7 @@ namespace Emberglide.EditorTools
         /// contribution rather than a noise field, so the layout is the one the design calls
         /// for and can be edited region by region.
         /// </summary>
-        private static float SampleHeight(float x, float z)
+        public static float SampleHeight(float x, float z)
         {
             float distanceFromCentre = new Vector2(x, z).magnitude;
             float height = 70f;

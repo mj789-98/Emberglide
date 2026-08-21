@@ -102,9 +102,12 @@ namespace Emberglide.EditorTools
             // grey-box is judged at roughly the view distance the real island will have.
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.62f, 0.7f, 0.78f);
-            RenderSettings.fogStartDistance = 400f;
-            RenderSettings.fogEndDistance = 2200f;
+            // Tuned for a FLIGHT game. At 400m–2200m the whole 2 km island sits inside the fog
+            // when viewed from altitude and turns to milk — the world stops reading at all.
+            // Pushed back so fog softens the sea horizon instead of erasing the island.
+            RenderSettings.fogColor = new Color(0.70f, 0.79f, 0.88f);
+            RenderSettings.fogStartDistance = 1400f;
+            RenderSettings.fogEndDistance = 4200f;
         }
 
         // ---------------------------------------------------------------- terrain

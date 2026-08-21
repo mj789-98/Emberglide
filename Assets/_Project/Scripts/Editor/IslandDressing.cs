@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Emberglide.EditorTools
 {
     /// <summary>
-    /// Dresses the grey-box island with real Kenney Nature Kit models (CC0).
+    /// Dresses the island with Polytope Studio nature prefabs, falling back to the Kenney kit.
     ///
     /// This replaces the primitive stress props, and it makes the Phase 2 measurement more
     /// honest rather than less: the primitives were 768-triangle spheres on unshared
@@ -18,7 +18,11 @@ namespace Emberglide.EditorTools
     public static class IslandDressing
     {
         private const string kRootName = "IslandDressing";
-        private const string kModelFolder = "Assets/_Project/Art/Environment/KenneyNatureKit/Models";
+        // Polytope Studio prefabs (Asset Store, already owned) read far better than the
+        // Kenney kit at flight distance. Paths are full asset paths because the two sources
+        // live in different folders and use different extensions.
+        private const string kKenneyFolder = "Assets/_Project/Art/Environment/KenneyNatureKit/Models";
+        private const string kPolytopeFolder = "Assets/Polytope Studio/Lowpoly_Environments/Prefabs";
 
         private const int kAttempts = 6000;
         private const float kIslandExtent = 2000f;
@@ -30,17 +34,21 @@ namespace Emberglide.EditorTools
 
         private static readonly string[] kLowlandTrees =
         {
-            "tree_default", "tree_detailed", "tree_oak", "tree_tall", "tree_fat", "tree_thin"
+            "Trees/PT_Fruit_Tree_01_green", "Trees/PT_Fruit_Tree_01_apples",
+            "Trees/PT_Fruit_Tree_01_pears", "Trees/PT_Fruit_Tree_01_plums",
+            "Shrubs/PT_Generic_Shrub_01_green"
         };
 
         private static readonly string[] kHighlandTrees =
         {
-            "tree_cone", "tree_cone_dark", "tree_pineDefaultA", "tree_pineTallA", "tree_blocks_dark"
+            "Trees/PT_Pine_Tree_03_green", "Trees/PT_Pine_Tree_03_dead",
+            "Trees/PT_Pine_Tree_03_stump", "Shrubs/PT_Generic_Shrub_01_dead"
         };
 
         private static readonly string[] kRocks =
         {
-            "rock_largeA", "rock_largeB", "rock_largeC", "rock_smallA", "rock_smallB", "stone_largeA"
+            "Rocks/PT_Generic_Rock_01", "Rocks/PT_Menhir_Rock_02",
+            "Rocks/PT_River_Rock_Pile_02", "Rocks/PT_Ore_Rock_01"
         };
 
         [MenuItem("Emberglide/Phase 2/Dress Island With Nature Kit", priority = 51)]
@@ -55,7 +63,7 @@ namespace Emberglide.EditorTools
 
             if (lowland.Count == 0 && highland.Count == 0 && rocks.Count == 0)
             {
-                Debug.LogError($"No Kenney models resolved under {kModelFolder}. Import the kit first.");
+                Debug.LogError($"No props resolved under {kPolytopeFolder}. Import the pack first.");
                 return;
             }
 
@@ -100,7 +108,7 @@ namespace Emberglide.EditorTools
 
             Random.state = previous;
 
-            Debug.Log($"Emberglide: dressed island with {placed} Kenney props " +
+            Debug.Log($"Emberglide: dressed island with {placed} props " +
                       $"({kAttempts} attempts). Save the scene to keep it.");
         }
 
@@ -141,9 +149,10 @@ namespace Emberglide.EditorTools
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
             instance.name = $"{prefab.name}_{index:0000}";
 
-            // The kit is authored at roughly 1 unit per metre for a human-scale game; the
-            // island needs trees a dragon can read from the air.
-            float scale = Random.Range(6f, 14f);
+            // Polytope prefabs are authored at real-world scale (a tree is a few metres), so
+            // this is a modest variation, not the 6-14x the unit-scale Kenney models needed.
+            // Getting this wrong gives 40-metre trees.
+            float scale = Random.Range(0.9f, 2.4f);
 
             instance.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             instance.transform.localScale = Vector3.one * scale;
@@ -165,10 +174,17 @@ namespace Emberglide.EditorTools
 
             foreach (string name in names)
             {
-                var asset = AssetDatabase.LoadAssetAtPath<GameObject>($"{kModelFolder}/{name}.fbx");
+                // Prefer the Polytope prefab; fall back to the Kenney FBX of the same name.
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>($"{kPolytopeFolder}/{name}.prefab")
+                            ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{kKenneyFolder}/{name}.fbx");
+
                 if (asset != null)
                 {
                     list.Add(asset);
+                }
+                else
+                {
+                    Debug.LogWarning($"Island dressing could not resolve prop '{name}'.");
                 }
             }
 

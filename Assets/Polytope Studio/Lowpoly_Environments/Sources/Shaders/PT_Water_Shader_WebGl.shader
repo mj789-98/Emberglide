@@ -334,7 +334,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 			sampler2D _NormalMapTexture;
 
 
@@ -1010,7 +1011,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 
 
 			//#include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl"
@@ -1418,7 +1420,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 
 
 			//#include "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl"
@@ -1809,7 +1812,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 			sampler2D _NormalMapTexture;
 
 
@@ -2239,7 +2243,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 			sampler2D _NormalMapTexture;
 
 
@@ -2650,7 +2655,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 			sampler2D _NormalMapTexture;
 
 
@@ -3127,7 +3133,8 @@ Shader "Polytope Studio/PT_Water_Shader_WebGl"
 				int _PassValue;
 			#endif
 
-			uniform float4 _CameraDepthTexture_TexelSize;
+			// PATCHED for URP 17: declared by DeclareDepthTexture.hlsl, redeclaring it is a compile error.
+			// uniform float4 _CameraDepthTexture_TexelSize;
 			sampler2D _NormalMapTexture;
 
 

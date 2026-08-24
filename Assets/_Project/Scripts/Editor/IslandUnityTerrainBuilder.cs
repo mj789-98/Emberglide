@@ -45,31 +45,41 @@ namespace Emberglide.EditorTools
         private const int kTreeAttempts = 60000;
         private const int kRandomSeed = 4410;
 
-        // Per-layer tiling, indexed to match kLayerNames.
+        // The demo scene (Island_Forest.unity, Polytope's own terrain tiles) paints almost
+        // entirely with two Polytope textures: PT_Ground_Grass_Green_01 and
+        // PT_Ground_Generic_03, both 4096x4096, tiled at 5m via the TerrainLayer assets
+        // Ground_Layer_02 / Ground_Layer_01. The Silver_Cats Forest_* set used here is
+        // 512x512 and measurably flatter (greyscale SD ~0.05-0.07 vs Forest_Ground's 0.009),
+        // so at any tile size that gave real close-up detail it repeated visibly, and at a
+        // tile size wide enough to hide the repeat it mipped down to a flat average colour.
+        // Slot 0 (primary grass) and slot 3 (bare ground) now source from the demo's own
+        // Polytope layers instead. The remaining slots keep the Silver_Cats set for the
+        // colour range it has that Polytope's single grass tone does not -- olive, dry,
+        // stony -- retiled tighter now that they only need to carry secondary variety, not
+        // the whole ground.
         //
-        // This was a flat 1.6m copied from the demo, which is a 500x500m scene. On a 2km
-        // island that repeats each texture ~1250 times per axis, so from any normal flying
-        // altitude every layer mips down to its own average colour and the ground reads as
-        // one flat sheet of green. These textures are stylised and low contrast to begin
-        // with (measured greyscale SD 0.05, and Forest_Ground is 0.009), so there is no
-        // fine detail to lose by going wider. Sizes are deliberately mutually prime-ish so
-        // the seven layers do not beat against each other on a shared period.
-        private static readonly Vector2[] kLayerTiling =
+        // Source is deliberately mixed: LoadLayers only tightens tileSize on the layers this
+        // builder owns. The two Polytope layers are shared with every terrain tile in
+        // Island_Forest.unity, so their tileSize (5,5) is left exactly as that scene
+        // authored it -- resizing here would silently reshape the reference scene too.
+        private struct LayerSource
         {
-            new Vector2(14f, 14f), // Grass_01  verdant
-            new Vector2(17f, 17f), // Grass_02  mid
-            new Vector2(21f, 21f), // Grass_03  dry olive
-            new Vector2(11f, 11f), // Ground    dirt / rock
-            new Vector2(16f, 16f), // Road_01   grass accent
-            new Vector2(13f, 13f), // Road_02   alpine grey / trail
-            new Vector2(19f, 19f), // Road_03   shoreline
-        };
+            public string Path;
+            public Vector2? Tile; // null = shared asset, leave tiling as authored elsewhere.
+        }
 
-        private static readonly string[] kLayerNames =
+        private const string kPolytopeHelpers =
+            "Assets/Polytope Studio/Lowpoly_Demos/Environment_Free/Helpers";
+
+        private static readonly LayerSource[] kLayerSources =
         {
-            "Layer_Forest_Grass_01", "Layer_Forest_Grass_02", "Layer_Forest_Grass_03",
-            "Layer_Forest_Ground", "Layer_Forest_Road_01", "Layer_Forest_Road_02",
-            "Layer_Forest_Road_03"
+            new LayerSource { Path = $"{kPolytopeHelpers}/Ground_Layer_02.terrainlayer", Tile = null },                      // 0 Grass, primary (Polytope, shared)
+            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Grass_02.terrainlayer", Tile = new Vector2(10f, 10f) }, // 1 Grass, mid olive
+            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Grass_03.terrainlayer", Tile = new Vector2(12f, 12f) }, // 2 Grass, dry tufts
+            new LayerSource { Path = $"{kPolytopeHelpers}/Ground_Layer_01.terrainlayer", Tile = null },                      // 3 Ground, dirt (Polytope, shared)
+            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Road_01.terrainlayer", Tile = new Vector2(10f, 10f) }, // 4 Transition (grass tufts on soil)
+            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Road_02.terrainlayer", Tile = new Vector2(9f, 9f) },   // 5 Scree / alpine (stone + grass)
+            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Road_03.terrainlayer", Tile = new Vector2(14f, 14f) }, // 6 Cobblestone, unused (paths later)
         };
 
         private static readonly string[] kTreeNames =
@@ -86,7 +96,7 @@ namespace Emberglide.EditorTools
             TerrainLayer[] layers = LoadLayers();
             if (layers.Length == 0)
             {
-                Debug.LogError($"No terrain layers found under {kKitRoot}/Terrain_Layers.");
+                Debug.LogError("No terrain layers resolved; check kLayerSources paths.");
                 return;
             }
 
@@ -176,18 +186,22 @@ namespace Emberglide.EditorTools
         {
             var list = new List<TerrainLayer>();
 
-            for (int i = 0; i < kLayerNames.Length; i++)
+            foreach (LayerSource src in kLayerSources)
             {
-                var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(
-                    $"{kKitRoot}/Terrain_Layers/{kLayerNames[i]}.terrainlayer");
+                var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(src.Path);
 
                 if (layer == null)
                 {
+                    Debug.LogWarning($"Vegetation/ground layer missing: {src.Path}");
                     continue;
                 }
 
-                layer.tileSize = kLayerTiling[Mathf.Min(i, kLayerTiling.Length - 1)];
-                EditorUtility.SetDirty(layer);
+                if (src.Tile.HasValue)
+                {
+                    layer.tileSize = src.Tile.Value;
+                    EditorUtility.SetDirty(layer);
+                }
+
                 list.Add(layer);
             }
 
@@ -214,7 +228,7 @@ namespace Emberglide.EditorTools
 
             if (layers.Length == 0)
             {
-                Debug.LogWarning($"No terrain layers resolved under {kKitRoot}/Terrain_Layers.");
+                Debug.LogWarning("No terrain layers resolved; check kLayerSources paths.");
                 return;
             }
 

@@ -26,7 +26,13 @@ namespace Emberglide.EditorTools
         private const string kKitRoot = "Assets/Silver_Cats/Hand_Painted_Nature_Kit_LITE";
 
         private const float kSize = 2000f;
-        private const float kHeightRange = 500f;
+        // Heights are encoded as (h - kBaseY) / kHeightRange and clamped to 0..1, so the
+        // ceiling is kBaseY + kHeightRange. Anything above it flattens into a mesa.
+        // Measured over a 2m grid, SampleHeight spans -90 to 448.5 — the peak is NOT the
+        // caldera but (352, 522), where the caldera's wide cone, the north ridge and the
+        // (200, 500) plateau all overlap and stack. 600 puts the ceiling at 480, which
+        // clears that peak. Re-measure if the landform list in IslandTerrainBuilder changes.
+        private const float kHeightRange = 600f;
         // Sea level sits at world Y = 0, so the terrain base drops below it.
         private const float kBaseY = -120f;
 

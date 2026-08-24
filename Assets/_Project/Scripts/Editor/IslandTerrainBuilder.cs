@@ -31,7 +31,7 @@ namespace Emberglide.EditorTools
 
         // GDD 7 dimensions.
         private const float kSeaLevel = 0f;
-        private const float kCalderaRim = 380f;
+        private const float kCalderaRim = 300f;
 
         private static readonly Color kSand = new Color(0.80f, 0.72f, 0.50f);
         private static readonly Color kGrass = new Color(0.30f, 0.44f, 0.23f);
@@ -159,33 +159,43 @@ namespace Emberglide.EditorTools
         public static float SampleHeight(float x, float z)
         {
             float distanceFromCentre = new Vector2(x, z).magnitude;
-            float height = 70f;
+            float height = 75f;
 
-            // Starting cliffs (NW) — a raised plateau with a hard edge to launch from.
-            height += Plateau(x, z, new Vector2(-620f, -600f), 300f, 150f, 120f);
+            // Starting plateau (NW) — moderate launch point, not a wall.
+            height += Plateau(x, z, new Vector2(-520f, -480f), 280f, 180f, 90f);
 
             // North ridge — the island's biggest wall, and its best ridge lift.
-            height += Ridge(x, z, new Vector2(-120f, 640f), new Vector2(760f, 190f), 250f);
+            height += Ridge(x, z, new Vector2(-120f, 640f), new Vector2(760f, 190f), 220f);
 
-            // Volcanic caldera (E) — cone with a crater bitten out of the top.
-            height += Caldera(x, z, new Vector2(620f, 180f), 420f, kCalderaRim);
+            // Volcanic caldera (E) — tallest peak but not extreme.
+            height += Caldera(x, z, new Vector2(580f, 220f), 380f, kCalderaRim);
 
-            // Jungle basin (centre) — pushed down so it reads as a bowl between the highlands.
-            height -= Basin(x, z, new Vector2(-80f, -120f), 400f, 40f);
+            // Scattered secondary peaks — distributed asymmetrically so the interior
+            // is rolling hills and small mountains rather than a flat bowl.
+            height += Plateau(x, z, new Vector2(-350f, 300f), 200f, 120f, 110f);
+            height += Plateau(x, z, new Vector2(300f, -200f), 180f, 100f, 80f);
+            height += Plateau(x, z, new Vector2(-650f, 100f), 160f, 100f, 70f);
+            height += Plateau(x, z, new Vector2(200f, 500f), 150f, 90f, 60f);
+
+            // Shallow valleys between the peaks — gentle, not a deep bowl.
+            height -= Basin(x, z, new Vector2(-80f, -120f), 350f, 25f);
+            height -= Basin(x, z, new Vector2(250f, 100f), 220f, 20f);
 
             // Coastal shelf (S) for the fishing village — deliberately flat and low.
             height -= Basin(x, z, new Vector2(-180f, -760f), 260f, 25f);
 
-            // Break up the straight edges. Low amplitude on purpose: this is texture, not shape.
-            height += (Mathf.PerlinNoise(x * 0.0016f + 11.3f, z * 0.0016f + 4.7f) - 0.5f) * 46f;
-            height += (Mathf.PerlinNoise(x * 0.0075f + 2.1f, z * 0.0075f + 9.4f) - 0.5f) * 11f;
+            // Rolling hills — three octaves at different scales so the ground
+            // is never flat but also not a single boring noise pattern.
+            height += (Mathf.PerlinNoise(x * 0.0012f + 11.3f, z * 0.0012f + 4.7f) - 0.5f) * 70f;
+            height += (Mathf.PerlinNoise(x * 0.004f + 2.1f, z * 0.004f + 9.4f) - 0.5f) * 28f;
+            height += (Mathf.PerlinNoise(x * 0.012f + 7.7f, z * 0.012f + 3.1f) - 0.5f) * 9f;
 
             // Coastline. This has to scale the WHOLE height and then drive it below sea level,
             // not just the base layer — otherwise noise and regions keep the outer ring hovering
             // around y=0 and the island ends in a flat shelf at the square map edge instead of
             // sinking into the water. Wobble the radius so the coast is not a perfect circle.
             float bearingNoise = Mathf.PerlinNoise((x * 0.0009f) + 31.7f, (z * 0.0009f) + 18.2f) - 0.5f;
-            float coastRadius = 760f + (bearingNoise * 260f);
+            float coastRadius = 820f + (bearingNoise * 280f);
             float coast = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(coastRadius, coastRadius + 240f, distanceFromCentre));
 
             return (height * coast) - ((1f - coast) * 90f);
@@ -224,7 +234,7 @@ namespace Emberglide.EditorTools
         /// <summary>Colour by altitude and slope. Steep ground is rock regardless of height.</summary>
         private static Color SampleColour(float x, float z, float height)
         {
-            // Sample wide. At �6m this measured the high-frequency noise rather than the
+            // Sample wide. At +/-6m this measured the high-frequency noise rather than the
             // landform, giving gradients of ~1.0-1.5 everywhere and painting the whole island
             // as cliff rock. 30m reflects the shape a dragon actually sees.
             const float sample = 30f;

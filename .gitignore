@@ -114,3 +114,10 @@ InitTestScene*.unity*
 # Delete these two lines if the project ever needs a real runtime Resources folder.
 /[Aa]ssets/Resources/
 /[Aa]ssets/Resources.meta
+
+# Emberglide: editor scratch that should never enter the AssetDatabase.
+/[Ss]creenshots/
+/Assets/[Ss]creenshots/
+/Assets/[Ss]creenshots.meta
+/Assets/_[Rr]ecovery/
+/Assets/_[Rr]ecovery.meta

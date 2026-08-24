@@ -45,8 +45,25 @@ namespace Emberglide.EditorTools
         private const int kTreeAttempts = 60000;
         private const int kRandomSeed = 4410;
 
-        // Matching the demo: tight tiling is what makes the ground read as ground.
-        private static readonly Vector2 kLayerTiling = new Vector2(1.6f, 1.6f);
+        // Per-layer tiling, indexed to match kLayerNames.
+        //
+        // This was a flat 1.6m copied from the demo, which is a 500x500m scene. On a 2km
+        // island that repeats each texture ~1250 times per axis, so from any normal flying
+        // altitude every layer mips down to its own average colour and the ground reads as
+        // one flat sheet of green. These textures are stylised and low contrast to begin
+        // with (measured greyscale SD 0.05, and Forest_Ground is 0.009), so there is no
+        // fine detail to lose by going wider. Sizes are deliberately mutually prime-ish so
+        // the seven layers do not beat against each other on a shared period.
+        private static readonly Vector2[] kLayerTiling =
+        {
+            new Vector2(14f, 14f), // Grass_01  verdant
+            new Vector2(17f, 17f), // Grass_02  mid
+            new Vector2(21f, 21f), // Grass_03  dry olive
+            new Vector2(11f, 11f), // Ground    dirt / rock
+            new Vector2(16f, 16f), // Road_01   grass accent
+            new Vector2(13f, 13f), // Road_02   alpine grey / trail
+            new Vector2(19f, 19f), // Road_03   shoreline
+        };
 
         private static readonly string[] kLayerNames =
         {
@@ -159,22 +176,65 @@ namespace Emberglide.EditorTools
         {
             var list = new List<TerrainLayer>();
 
-            foreach (string name in kLayerNames)
+            for (int i = 0; i < kLayerNames.Length; i++)
             {
                 var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(
-                    $"{kKitRoot}/Terrain_Layers/{name}.terrainlayer");
+                    $"{kKitRoot}/Terrain_Layers/{kLayerNames[i]}.terrainlayer");
 
                 if (layer == null)
                 {
                     continue;
                 }
 
-                layer.tileSize = kLayerTiling;
+                layer.tileSize = kLayerTiling[Mathf.Min(i, kLayerTiling.Length - 1)];
                 EditorUtility.SetDirty(layer);
                 list.Add(layer);
             }
 
             return list.ToArray();
+        }
+
+        /// <summary>
+        /// Re-tile and repaint the ground without touching heights, trees or the props under
+        /// IslandProps. The full build re-scatters trees and leaves hand-painted vegetation
+        /// floating, which is far too much collateral for a texture tweak.
+        /// </summary>
+        [MenuItem("Emberglide/Phase 2/Repaint Ground Textures", priority = 64)]
+        public static void RepaintGround()
+        {
+            var terrain = Object.FindFirstObjectByType<Terrain>();
+            if (terrain == null || terrain.terrainData == null)
+            {
+                Debug.LogWarning("No Terrain in the scene; nothing to repaint.");
+                return;
+            }
+
+            TerrainData data = terrain.terrainData;
+            TerrainLayer[] layers = LoadLayers();
+
+            if (layers.Length == 0)
+            {
+                Debug.LogWarning($"No terrain layers resolved under {kKitRoot}/Terrain_Layers.");
+                return;
+            }
+
+            Undo.RegisterCompleteObjectUndo(data, "Repaint Ground Textures");
+
+            try
+            {
+                EditorUtility.DisplayProgressBar("Repainting ground", "Splatmap", 0.3f);
+                data.terrainLayers = layers;
+                ApplySplatmap(data, layers.Length);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            EditorUtility.SetDirty(data);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Emberglide: ground repainted across {layers.Length} layers " +
+                      $"at {kAlphaRes}x{kAlphaRes}. Heights, trees and props untouched.");
         }
 
         /// <summary>Heights come from the same authored landform the mesh version used (GDD 7).</summary>
@@ -222,22 +282,84 @@ namespace Emberglide.EditorTools
 
                     var w = new float[layerCount];
 
-                    // Beach and shoreline.
-                    float beach = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(2f, 26f, height));
-                    // Alpine, above the treeline.
-                    float alpine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(230f, 330f, height));
-                    // Exposed rock on steep faces.
-                    float rock = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.0f, steep));
+                    // Three independent noise fields. Altitude and slope alone produce clean
+                    // horizontal bands, which is what made the ground read as one flat sheet
+                    // of colour; these break the boundaries up and drive the ground cover.
+                    float broad = Mathf.PerlinNoise((worldX * 0.0022f) + 51.4f,
+                                                    (worldZ * 0.0022f) + 27.9f); // ~450m climate
+                    float patch = Mathf.PerlinNoise((worldX * 0.0060f) + 13.8f,
+                                                    (worldZ * 0.0060f) + 62.1f); // ~165m patches
+                    float fine = Mathf.PerlinNoise((worldX * 0.0180f) + 88.2f,
+                                                   (worldZ * 0.0180f) + 5.6f);   // ~55m speckle
+
+                    // Wobble each boundary so shoreline, treeline and rock edges are ragged
+                    // rather than perfect contours.
+                    float edge = (patch - 0.5f) * 18f;
+
+                    float beach = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(2f, 26f + edge, height));
+
+                    // Thresholds below are percentiles measured over the actual landform, not
+                    // round numbers. The three-octave noise makes the ground locally rough
+                    // everywhere, so the old steep > 0.45 test caught 59.6% of the island and
+                    // painted most of a forested island as bare rock. Steepness runs p50=0.63,
+                    // p90=1.81, p99=2.75; starting at 1.50 keeps rock to genuine cliff faces.
+                    float rock = Mathf.SmoothStep(0f, 1f,
+                        Mathf.InverseLerp(1.50f, 2.80f, steep + ((fine - 0.5f) * 0.35f)));
+
+                    // Likewise 23.4% of land sits above the old 230m alpine line. Heights run
+                    // p50=136, p90=320, max=448, so the summit band starts at 320.
+                    float alpine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(320f + edge, 430f, height));
 
                     float lush = Mathf.Clamp01(1f - beach - alpine - rock);
 
-                    w[0] = lush * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(30f, 150f, height));
-                    w[1] = lush * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(60f, 190f, height));
-                    w[2] = lush * 0.35f;
-                    w[3] = rock;
-                    w[4] = beach;
-                    if (layerCount > 5) w[5] = alpine * 0.6f;
-                    if (layerCount > 6) w[6] = alpine * 0.4f;
+                    // Where the ground sits on the verdant..dry axis. Altitude pushes it dry,
+                    // but the broad field dominates so drier country is a region on the map
+                    // rather than a ring at one elevation.
+                    float dry = Mathf.Clamp01(
+                        (Mathf.InverseLerp(20f, 240f, height) * 0.55f) +
+                        ((broad - 0.5f) * 1.30f) +
+                        ((fine - 0.5f) * 0.22f) + 0.20f);
+
+                    // Overlapping bumps so the three grass tiers cross-fade instead of
+                    // switching over at a hard line.
+                    w[0] = lush * Bump(dry, 0.00f, 0.52f);
+                    w[1] = lush * Bump(dry, 0.50f, 0.46f);
+                    w[2] = lush * Bump(dry, 1.00f, 0.52f);
+
+                    // Bare dirt clearings, only where the patch field peaks. Keeps the
+                    // interior from being wall-to-wall grass.
+                    float dirt = lush * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 0.88f, patch));
+                    w[0] *= 1f - dirt;
+                    w[1] *= 1f - dirt;
+                    w[2] *= 1f - dirt;
+
+                    // Forest_Ground is flat dark earth, the only genuinely bare layer in the
+                    // kit, so it carries dirt, exposed rock faces and the shoreline. There is
+                    // no sand texture here; wet earth is the closest honest match.
+                    w[3] = (rock * 0.55f) + (dirt * 0.75f) + beach;
+
+                    if (layerCount > 4)
+                    {
+                        // Road_01 is not a road: it is grass tufts over dark soil, which makes
+                        // it the best transition layer in the set. Woven through by the fine
+                        // field to break up large single-layer expanses.
+                        w[4] = lush * 0.32f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 0.85f, fine));
+                    }
+
+                    if (layerCount > 5)
+                    {
+                        // Road_02 is stones with grass between them — scree. Right for the
+                        // alpine band and steep faces, wrong everywhere else.
+                        w[5] = (alpine * 0.70f) + (rock * 0.45f);
+                    }
+
+                    if (layerCount > 6)
+                    {
+                        // Road_03 is bare cobblestone: an actual built road. Painting it by
+                        // altitude cobbled the entire coastline. It stays at zero here and is
+                        // left in the layer set for hand-painted paths later.
+                        w[6] = 0f;
+                    }
 
                     float total = 0f;
                     for (int i = 0; i < layerCount; i++)
@@ -259,6 +381,15 @@ namespace Emberglide.EditorTools
             }
 
             data.SetAlphamaps(0, 0, map);
+        }
+
+        /// <summary>
+        /// Triangular falloff around <paramref name="centre"/>, used to cross-fade the grass
+        /// tiers. Wide enough on each tier that neighbours always overlap.
+        /// </summary>
+        private static float Bump(float t, float centre, float width)
+        {
+            return Mathf.Clamp01(1f - (Mathf.Abs(t - centre) / width));
         }
 
         /// <summary>

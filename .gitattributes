@@ -169,3 +169,16 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Emberglide: Unity writes some .asset files as BINARY even under Force Text
+# serialization -- TerrainData is the main one. The template's `*.asset unity-yaml`
+# rule applies eol=lf to them, and normalising line endings inside binary data
+# deletes every CRLF byte pair, shifting the serialized structure and making the
+# asset permanently unreadable ("Unknown error occurred while loading").
+#
+# This is not hypothetical: Island_TerrainData.asset was corrupted this way on
+# commit. Measured 68,352 CR and 111,078 LF bytes but ZERO CRLF pairs across every
+# committed revision, where ~300 would occur by chance in 20MB. Unity kept working
+# only because it held the pre-commit copy in memory; the damage surfaced on reload.
+*.terrainlayer          -text !eol
+Assets/_Project/Art/Environment/IslandTerrain/*.asset -text !eol

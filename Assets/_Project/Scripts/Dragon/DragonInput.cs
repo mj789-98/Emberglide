@@ -59,7 +59,7 @@ namespace Emberglide.Dragon
         public Vector2 Steer => _steer.ReadValue<Vector2>();
 
         public bool FlapHeld => _flap.IsPressed();
-        public bool FirePressed => _fire.IsPressed();
+        public bool FireHeld => _fire.IsPressed();
         public bool RoarPressed => _roar.WasPressedThisFrame();
         public bool GrabPressed => _grab.WasPressedThisFrame();
         public bool SprintHeld => _sprint.IsPressed();

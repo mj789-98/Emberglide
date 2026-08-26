@@ -25,7 +25,11 @@ namespace Emberglide.EditorTools
         private const string kAssetFolder = "Assets/_Project/Art/Environment/IslandTerrain";
         private const string kKitRoot = "Assets/Silver_Cats/Hand_Painted_Nature_Kit_LITE";
 
-        private const float kSize = 2000f;
+        // 2800, not the island's 2000. The land is still ~1640m across; the extra ring is sea.
+        // A 420m coastal falloff on a 2000m terrain pushed land past the boundary on 19 of 36
+        // bearings, which is what cuts the island into a square. GDD 7 quotes the ISLAND at
+        // 2000x2000 -- that still holds; this is the terrain that contains it.
+        private const float kSize = 2800f;
         // Heights are encoded as (h - kBaseY) / kHeightRange and clamped to 0..1, so the
         // ceiling is kBaseY + kHeightRange. Anything above it flattens into a mesa.
         // Measured over a 2m grid, SampleHeight spans -90 to 448.5 — the peak is NOT the
@@ -42,44 +46,89 @@ namespace Emberglide.EditorTools
 
         // The demo places 3950 trees in 500x500m. Our land area is roughly 1.5 km², so this
         // lands in the same ballpark per square metre.
-        private const int kTreeAttempts = 60000;
+        // Scaled with the larger terrain so per-square-metre density is unchanged; attempts
+        // that land on sea are rejected by the height gate anyway.
+        private const int kTreeAttempts = 118000;
         private const int kRandomSeed = 4410;
 
-        // The demo scene (Island_Forest.unity, Polytope's own terrain tiles) paints almost
-        // entirely with two Polytope textures: PT_Ground_Grass_Green_01 and
-        // PT_Ground_Generic_03, both 4096x4096, tiled at 5m via the TerrainLayer assets
-        // Ground_Layer_02 / Ground_Layer_01. The Silver_Cats Forest_* set used here is
-        // 512x512 and measurably flatter (greyscale SD ~0.05-0.07 vs Forest_Ground's 0.009),
-        // so at any tile size that gave real close-up detail it repeated visibly, and at a
-        // tile size wide enough to hide the repeat it mipped down to a flat average colour.
-        // Slot 0 (primary grass) and slot 3 (bare ground) now source from the demo's own
-        // Polytope layers instead. The remaining slots keep the Silver_Cats set for the
-        // colour range it has that Polytope's single grass tone does not -- olive, dry,
-        // stony -- retiled tighter now that they only need to carry secondary variety, not
-        // the whole ground.
+        // GROUND PALETTE
         //
-        // Source is deliberately mixed: LoadLayers only tightens tileSize on the layers this
-        // builder owns. The two Polytope layers are shared with every terrain tile in
-        // Island_Forest.unity, so their tileSize (5,5) is left exactly as that scene
-        // authored it -- resizing here would silently reshape the reference scene too.
+        // Sourced from Free Island Collection (Bicameral Studios). Measured against what was
+        // here before, the case is not close: the old palette ran a 256x256 sand and three
+        // 512x512 Silver_Cats textures, one of them with no normal map at all. These are
+        // 2048x2048 with a normal map each. A 256px texture stretched over a 2.8 km island is
+        // most of why the ground read as flat no matter how the splat weights were tuned --
+        // there was no detail underneath to reveal.
+        //
+        // FOUR LAYERS, AND NOT ONE MORE.
+        //
+        // Unity Terrain fits four layers per shader pass. A fifth splits rendering into a base
+        // pass plus a TerrainLit *Add* pass that blends One/One with ZWrite off, adding a second
+        // lighting result on top of the first. Staying at four also halves the terrain's draw
+        // cost, which the GDD 4 budget wants.
+        //
+        // The palette is a shoreline-to-summit progression: sand, grass, mossy rock, cliff.
         private struct LayerSource
         {
-            public string Path;
-            public Vector2? Tile; // null = shared asset, leave tiling as authored elsewhere.
+            public string Name;
+            public string Diffuse;
+            public string Normal;
+            public Vector2 Tile;
         }
 
-        private const string kPolytopeHelpers =
-            "Assets/Polytope Studio/Lowpoly_Demos/Environment_Free/Helpers";
+        private const string kLayerFolder = kAssetFolder + "/Layers";
+        private const string kIslandTextures =
+            "Assets/Free Island Collection/Environment/Terrain/Textures";
+        private const string kIslandGrass = "Assets/Free Island Collection/Environment/Grass";
 
         private static readonly LayerSource[] kLayerSources =
         {
-            new LayerSource { Path = $"{kPolytopeHelpers}/Ground_Layer_02.terrainlayer", Tile = null },                      // 0 Grass, primary (Polytope, shared)
-            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Grass_02.terrainlayer", Tile = new Vector2(10f, 10f) }, // 1 Grass, mid olive
-            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Grass_03.terrainlayer", Tile = new Vector2(12f, 12f) }, // 2 Grass, dry tufts
-            new LayerSource { Path = $"{kPolytopeHelpers}/Ground_Layer_01.terrainlayer", Tile = null },                      // 3 Ground, dirt (Polytope, shared)
-            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Road_01.terrainlayer", Tile = new Vector2(10f, 10f) }, // 4 Transition (grass tufts on soil)
-            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Road_02.terrainlayer", Tile = new Vector2(9f, 9f) },   // 5 Scree / alpine (stone + grass)
-            new LayerSource { Path = $"{kKitRoot}/Terrain_Layers/Layer_Forest_Road_03.terrainlayer", Tile = new Vector2(14f, 14f) }, // 6 Cobblestone, unused (paths later)
+            // 0 Beach and seabed.
+            new LayerSource
+            {
+                Name = "Layer_Island_Sand",
+                Diffuse = $"{kIslandTextures}/Sand/Sand_Diffuse.tif",
+                Normal = $"{kIslandTextures}/Sand/Sand_Normal.png",
+                Tile = new Vector2(12f, 12f)
+            },
+
+            // 1 The vegetated interior.
+            new LayerSource
+            {
+                Name = "Layer_Island_Grass",
+                Diffuse = $"{kIslandTextures}/Grass_1/Grass_1_Diffuse.tif",
+                Normal = $"{kIslandTextures}/Grass_1/Grass_1_Normal.png",
+                Tile = new Vector2(9f, 9f)
+            },
+
+            // 2 The transition. Mossy rock is what stops grass meeting cliff at a hard line,
+            //   and it is a third of why the source island reads as having geology at all.
+            new LayerSource
+            {
+                Name = "Layer_Island_MossyRock",
+                Diffuse = $"{kIslandTextures}/Mossy_Rock/Mossy_Rock_Diffuse.tif",
+                Normal = $"{kIslandTextures}/Mossy_Rock/Mossy_Rock_Normal.png",
+                Tile = new Vector2(11f, 11f)
+            },
+
+            // 3 Cliff faces and summits.
+            //
+            //   The reference island tiles its cliff at 150 against everything else's 5, and
+            //   that produces the strata banding its screenshots are sold on. Tried here and
+            //   it did not transfer: the banding is a top-down projection stretching over
+            //   near-vertical faces, and this landform is domes rather than walls, so 150 m
+            //   across a 600 m dome is under five repeats and reads as a smear. 40 keeps the
+            //   repeat invisible at altitude while still resolving rock up close.
+            //
+            //   Revisit if the landform ever grows real cliff faces -- the trick is good, the
+            //   geometry underneath it is what is missing.
+            new LayerSource
+            {
+                Name = "Layer_Island_Cliff",
+                Diffuse = $"{kIslandTextures}/Cliff_1/Cliff_1_Diffuse.tif",
+                Normal = $"{kIslandTextures}/Cliff_1/Cliff_1_Normal.png",
+                Tile = new Vector2(40f, 40f)
+            }
         };
 
         private static readonly string[] kTreeNames =
@@ -91,6 +140,23 @@ namespace Emberglide.EditorTools
         [MenuItem("Emberglide/Phase 2/Build Unity Terrain Island", priority = 62)]
         public static void Build()
         {
+            // The terrain is hand-authored after it is generated -- trees thinned by hand,
+            // sand painted on by hand. This method throws all of that away: it builds a fresh
+            // TerrainData and replaces the asset outright. So it asks first, and keeps a copy.
+            if (!ConfirmAndBackup(
+                    "Rebuild the island terrain?",
+                    "This replaces Island_TerrainData.asset from scratch.\n\n" +
+                    "Everything hand-authored on the terrain is lost:\n" +
+                    "  - trees you removed come back\n" +
+                    "  - ground cover you thinned comes back\n" +
+                    "  - sand and any other painting you did is overwritten\n" +
+                    "  - sculpting done with the terrain tools is overwritten\n\n" +
+                    "A timestamped copy of the current terrain is saved to the Backups folder first.",
+                    "Back up and rebuild"))
+            {
+                return;
+            }
+
             DragonStageDataFactory.EnsureFolder(kAssetFolder);
 
             TerrainLayer[] layers = LoadLayers();
@@ -162,6 +228,7 @@ namespace Emberglide.EditorTools
                     terrainMaterial.shader = terrainShader;
                 }
 
+                ConfigureTerrainNormals(terrainMaterial);
                 terrain.materialTemplate = terrainMaterial;
             }
             else
@@ -169,42 +236,177 @@ namespace Emberglide.EditorTools
                 Debug.LogWarning("URP terrain shader not found; ground will not show its layers.");
             }
 
-            terrain.treeDistance = 2000f;
-            terrain.treeBillboardDistance = 260f;
-            terrain.detailObjectDistance = 190f;
-            terrain.detailObjectDensity = 0.85f;
-            terrain.heightmapPixelError = 8f;
-            terrain.basemapDistance = 900f;
-            terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            ApplyTerrainViewSettings(terrain);
 
             AssetDatabase.SaveAssets();
             Debug.Log($"Emberglide: Unity Terrain island built — {kSize}m, {trees} trees, " +
                       $"{layers.Length} layers, grass detail on. Sculpt with the terrain tools from here.");
         }
 
+        /// <summary>
+        /// Asks before a generator overwrites hand-authored terrain, and snapshots the current
+        /// terrain asset if the user goes ahead.
+        ///
+        /// Both generators here are whole-terrain regenerators, which makes them destructive by
+        /// design once anyone has touched the terrain by hand -- and Unity gives no diff and no
+        /// undo across a re-created asset. The backup is the actual safety net; the dialog just
+        /// stops the accidental menu click.
+        /// </summary>
+        /// <returns>True if the caller should proceed.</returns>
+        private static bool ConfirmAndBackup(string title, string message, string proceedLabel)
+        {
+            string dataPath = $"{kAssetFolder}/Island_TerrainData.asset";
+
+            // Nothing to lose on a first build, so do not nag.
+            if (AssetDatabase.LoadAssetAtPath<TerrainData>(dataPath) == null)
+            {
+                return true;
+            }
+
+            if (!EditorUtility.DisplayDialog(title, message, proceedLabel, "Cancel"))
+            {
+                Debug.Log("Emberglide: terrain regeneration cancelled; nothing was changed.");
+                return false;
+            }
+
+            // A failed backup means the only copy is about to be overwritten, so stop.
+            return BackupTerrainData(dataPath);
+        }
+
+        /// <summary>Copies the live terrain asset aside under a timestamped name.</summary>
+        /// <returns>True if a backup now exists on disk.</returns>
+        private static bool BackupTerrainData(string dataPath)
+        {
+            string backupFolder = $"{kAssetFolder}/Backups";
+            DragonStageDataFactory.EnsureFolder(backupFolder);
+
+            string stamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string backupPath = $"{backupFolder}/Island_TerrainData_{stamp}.asset";
+
+            if (AssetDatabase.CopyAsset(dataPath, backupPath))
+            {
+                Debug.Log($"Emberglide: terrain backed up to {backupPath}. " +
+                          "Restore by assigning it to the Terrain component's Terrain Data field.");
+                return true;
+            }
+
+            // Loud, because the alternative is overwriting the only copy.
+            Debug.LogError($"Emberglide: could not back up {dataPath}, so nothing was regenerated. " +
+                           "Copy the asset aside by hand, then run this again.");
+            return false;
+        }
+
+        /// <summary>
+        /// Turns on URP's per-pixel terrain normal path, which every layer here needs because
+        /// every layer has a normal map.
+        ///
+        /// Without it, a TerrainLit layer with a normal map assigned produces a broken world
+        /// normal, and every face angled away from the sun renders **pure black** -- measured
+        /// 0,0,0, not merely dark. It cost a long hunt to pin down because the symptom looks
+        /// exactly like missing ambient light: half the island in shadow, nothing else wrong.
+        ///
+        /// What ruled the obvious suspects out, recorded so nobody repeats it:
+        ///   - a white URP/Lit sphere sitting on the same black slope renders fully lit, so
+        ///     ambient works and the scene lighting is fine;
+        ///   - turning the sun's shadows off changes nothing, so it is not a shadow;
+        ///   - disabling terrain trees and IslandProps changes nothing, so it is the ground;
+        ///   - clearing the normal maps fixes it instantly, which is what named the culprit.
+        ///
+        /// Both halves are required: <see cref="Terrain.drawInstanced"/> AND the material
+        /// flag. Setting either alone still renders black.
+        /// </summary>
+        private static void ConfigureTerrainNormals(Material terrainMaterial)
+        {
+            terrainMaterial.EnableKeyword("_NORMALMAP");
+            terrainMaterial.SetFloat("_EnableInstancedPerPixelNormal", 1f);
+            terrainMaterial.EnableKeyword("_TERRAIN_INSTANCED_PERPIXEL_NORMAL");
+            EditorUtility.SetDirty(terrainMaterial);
+        }
+
+        /// <summary>
+        /// View distances for a terrain seen from the air.
+        ///
+        /// <see cref="Terrain.basemapDistance"/> is the one that matters and the one that was
+        /// wrong. Past it, Unity stops evaluating the splatmap and draws a single pre-baked
+        /// basemap over the whole terrain -- 1024 px across 2800 m, about a third of a pixel
+        /// per metre. It was set to 900, and a dragon is almost never within 900 m of the
+        /// mountain it is looking at, so every layer improvement was being averaged away
+        /// before it reached the screen. That is what made the island read as one flat colour
+        /// no matter which textures were underneath.
+        ///
+        /// 3000 covers the whole island, so what the player sees is always the real splat.
+        /// The reference island ships at 2000 over 2500 m, so this is the same call.
+        /// </summary>
+        private static void ApplyTerrainViewSettings(Terrain terrain)
+        {
+            // Required by ConfigureTerrainNormals -- see the note there. Without it the
+            // per-pixel normal path is off and shaded slopes render black.
+            terrain.drawInstanced = true;
+
+            terrain.treeDistance = 2000f;
+            terrain.treeBillboardDistance = 260f;
+            terrain.detailObjectDistance = 190f;
+            terrain.detailObjectDensity = 0.85f;
+
+            // 8 let the silhouette visibly step as it LODed; at flight speed that reads as the
+            // horizon twitching. 4 halves the allowed error for a cost the terrain can afford.
+            terrain.heightmapPixelError = 4f;
+            terrain.basemapDistance = 3000f;
+            terrain.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        /// <summary>
+        /// Builds the palette, creating any missing .terrainlayer asset from the table above
+        /// and re-applying every field on the ones that already exist.
+        ///
+        /// Re-applying rather than trusting what is on disk is the whole point. Smoothness
+        /// Source in particular has drifted back to DiffuseAlphaChannel twice now, and the
+        /// symptom -- a terrain that glints like wet plastic wherever the sun catches it -- is
+        /// slow and unpleasant to trace back to a per-layer enum. The generated palette is the
+        /// authority; if a layer is wrong, fix it here and rebuild.
+        /// </summary>
         private static TerrainLayer[] LoadLayers()
         {
+            DragonStageDataFactory.EnsureFolder(kLayerFolder);
+
             var list = new List<TerrainLayer>();
 
             foreach (LayerSource src in kLayerSources)
             {
-                var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(src.Path);
-
-                if (layer == null)
+                var diffuse = AssetDatabase.LoadAssetAtPath<Texture2D>(src.Diffuse);
+                if (diffuse == null)
                 {
-                    Debug.LogWarning($"Vegetation/ground layer missing: {src.Path}");
+                    Debug.LogWarning($"Ground layer texture missing: {src.Diffuse}");
                     continue;
                 }
 
-                if (src.Tile.HasValue)
+                string path = $"{kLayerFolder}/{src.Name}.terrainlayer";
+                var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);
+
+                if (layer == null)
                 {
-                    layer.tileSize = src.Tile.Value;
-                    EditorUtility.SetDirty(layer);
+                    layer = new TerrainLayer();
+                    AssetDatabase.CreateAsset(layer, path);
                 }
 
+                layer.diffuseTexture = diffuse;
+                layer.normalMapTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(src.Normal);
+                layer.normalScale = 1f;
+                layer.tileSize = src.Tile;
+                layer.tileOffset = Vector2.zero;
+
+                // Constant, never DiffuseAlphaChannel. These diffuse maps carry a fully opaque
+                // alpha channel, so reading smoothness from it yields 1.0 -- a mirror. Ground
+                // is not shiny; it is 0.
+                layer.smoothnessSource = TerrainLayerSmoothnessSource.Constant;
+                layer.smoothness = 0f;
+                layer.metallic = 0f;
+
+                EditorUtility.SetDirty(layer);
                 list.Add(layer);
             }
 
+            AssetDatabase.SaveAssets();
             return list.ToArray();
         }
 
@@ -232,6 +434,19 @@ namespace Emberglide.EditorTools
                 return;
             }
 
+            // Heights, trees and props survive this, but the splatmap does not: ApplySplatmap
+            // regenerates every weight from the procedural rules, so hand-painted sand goes.
+            if (!ConfirmAndBackup(
+                    "Repaint the ground textures?",
+                    "The splatmap and ground cover are regenerated from the procedural rules.\n\n" +
+                    "Any texture painting done by hand -- sand, paths, blend tweaks -- is overwritten.\n" +
+                    "Heights, trees and props are left alone.\n\n" +
+                    "A timestamped copy of the current terrain is saved to the Backups folder first.",
+                    "Back up and repaint"))
+            {
+                return;
+            }
+
             Undo.RegisterCompleteObjectUndo(data, "Repaint Ground Textures");
 
             try
@@ -239,6 +454,20 @@ namespace Emberglide.EditorTools
                 EditorUtility.DisplayProgressBar("Repainting ground", "Splatmap", 0.3f);
                 data.terrainLayers = layers;
                 ApplySplatmap(data, layers.Length);
+
+                // Ground cover comes along too. The grass has to agree with the texture it
+                // stands on, so repainting one without the other just moves the mismatch.
+                EditorUtility.DisplayProgressBar("Repainting ground", "Ground cover", 0.7f);
+                ApplyDetail(data);
+
+                // Applied here as well as in Build, so a terrain that already exists picks up
+                // the basemap-distance and per-pixel-normal fixes without a full rebuild.
+                if (terrain.materialTemplate != null)
+                {
+                    ConfigureTerrainNormals(terrain.materialTemplate);
+                }
+
+                ApplyTerrainViewSettings(terrain);
             }
             finally
             {
@@ -248,7 +477,8 @@ namespace Emberglide.EditorTools
             EditorUtility.SetDirty(data);
             AssetDatabase.SaveAssets();
             Debug.Log($"Emberglide: ground repainted across {layers.Length} layers " +
-                      $"at {kAlphaRes}x{kAlphaRes}. Heights, trees and props untouched.");
+                      $"at {kAlphaRes}x{kAlphaRes}, ground cover rebuilt. " +
+                      "Heights, trees and props untouched.");
         }
 
         /// <summary>Heights come from the same authored landform the mesh version used (GDD 7).</summary>
@@ -274,7 +504,7 @@ namespace Emberglide.EditorTools
 
         /// <summary>
         /// Paints ground by altitude and steepness. Layer order follows kLayerNames:
-        /// 0-2 grass tiers, 3 bare ground, 4-6 road/dirt used for the shoreline and high rock.
+        /// 0 sand, 1 grass, 2 mossy rock, 3 cliff.
         /// </summary>
         private static void ApplySplatmap(TerrainData data, int layerCount)
         {
@@ -312,68 +542,50 @@ namespace Emberglide.EditorTools
 
                     float beach = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(2f, 26f + edge, height));
 
-                    // Thresholds below are percentiles measured over the actual landform, not
-                    // round numbers. The three-octave noise makes the ground locally rough
-                    // everywhere, so the old steep > 0.45 test caught 59.6% of the island and
-                    // painted most of a forested island as bare rock. Steepness runs p50=0.63,
-                    // p90=1.81, p99=2.75; starting at 1.50 keeps rock to genuine cliff faces.
-                    float rock = Mathf.SmoothStep(0f, 1f,
-                        Mathf.InverseLerp(1.50f, 2.80f, steep + ((fine - 0.5f) * 0.35f)));
+                    // Thresholds below are percentiles measured over the actual landform,
+                    // not round numbers. Steepness runs p50=0.63, p90=1.81, p99=2.75.
+                    //
+                    // The previous palette started cliff at 1.50 and it covered 2.8% of the
+                    // terrain -- which is why a 448 m mountain rendered as a uniform green
+                    // dome. The reference island (Free Island Collection) carries ~31% rock
+                    // and reads as geology from the air, and measuring both showed its slopes
+                    // are actually GENTLER than ours: 3.1% over 45 degrees against our 9.5%.
+                    // So the flatness was never the landform. It was this number.
+                    //
+                    // The ramp below was swept against the real landform rather than guessed.
+                    // Because SmoothStep is far more conservative than the raw percentile
+                    // suggests, a start at p75 still yielded only 7.6% cliff; these values
+                    // land it at 23.1% of land area, against 23.8% moss and 48.3% grass.
+                    // Deliberately short of the reference's rock-dominated look -- this island
+                    // carries 29k trees and GDD 7 calls for a jungle basin, not a scree slope.
+                    float cliff = Mathf.SmoothStep(0f, 1f,
+                        Mathf.InverseLerp(0.42f, 1.55f, steep + ((fine - 0.5f) * 0.40f)));
 
-                    // Likewise 23.4% of land sits above the old 230m alpine line. Heights run
-                    // p50=136, p90=320, max=448, so the summit band starts at 320.
-                    float alpine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(320f + edge, 430f, height));
+                    // Summits go bare above the treeline.
+                    float alpine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(300f + edge, 420f, height));
 
-                    float lush = Mathf.Clamp01(1f - beach - alpine - rock);
+                    // Sand hugs the waterline and carries the whole seabed.
+                    float sand = beach;
 
-                    // Where the ground sits on the verdant..dry axis. Altitude pushes it dry,
-                    // but the broad field dominates so drier country is a region on the map
-                    // rather than a ring at one elevation.
-                    float dry = Mathf.Clamp01(
-                        (Mathf.InverseLerp(20f, 240f, height) * 0.55f) +
-                        ((broad - 0.5f) * 1.30f) +
-                        ((fine - 0.5f) * 0.22f) + 0.20f);
+                    // Mossy rock is the transition, and it has to be broad or grass meets
+                    // cliff along a line. Taken from the shallow half of the slope range and
+                    // from altitude, so it wraps every cliff foot and climbs the shoulders;
+                    // the broad field then makes stony country a region rather than a ring at
+                    // one elevation.
+                    float mossSlope = Mathf.SmoothStep(0f, 1f,
+                        Mathf.InverseLerp(0.28f, 0.95f, steep + ((fine - 0.5f) * 0.30f)));
+                    float mossHeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(120f + edge, 300f, height));
+                    float moss = Mathf.Clamp01(Mathf.Max(mossSlope, mossHeight * 0.85f)
+                                               + ((broad - 0.5f) * 0.35f));
 
-                    // Overlapping bumps so the three grass tiers cross-fade instead of
-                    // switching over at a hard line.
-                    w[0] = lush * Bump(dry, 0.00f, 0.52f);
-                    w[1] = lush * Bump(dry, 0.50f, 0.46f);
-                    w[2] = lush * Bump(dry, 1.00f, 0.52f);
+                    // Whatever the shoreline and the rock have not already claimed.
+                    float open = Mathf.Clamp01(1f - sand - cliff - (alpine * 0.75f));
 
-                    // Bare dirt clearings, only where the patch field peaks. Keeps the
-                    // interior from being wall-to-wall grass.
-                    float dirt = lush * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.72f, 0.88f, patch));
-                    w[0] *= 1f - dirt;
-                    w[1] *= 1f - dirt;
-                    w[2] *= 1f - dirt;
-
-                    // Forest_Ground is flat dark earth, the only genuinely bare layer in the
-                    // kit, so it carries dirt, exposed rock faces and the shoreline. There is
-                    // no sand texture here; wet earth is the closest honest match.
-                    w[3] = (rock * 0.55f) + (dirt * 0.75f) + beach;
-
-                    if (layerCount > 4)
-                    {
-                        // Road_01 is not a road: it is grass tufts over dark soil, which makes
-                        // it the best transition layer in the set. Woven through by the fine
-                        // field to break up large single-layer expanses.
-                        w[4] = lush * 0.32f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 0.85f, fine));
-                    }
-
-                    if (layerCount > 5)
-                    {
-                        // Road_02 is stones with grass between them — scree. Right for the
-                        // alpine band and steep faces, wrong everywhere else.
-                        w[5] = (alpine * 0.70f) + (rock * 0.45f);
-                    }
-
-                    if (layerCount > 6)
-                    {
-                        // Road_03 is bare cobblestone: an actual built road. Painting it by
-                        // altitude cobbled the entire coastline. It stays at zero here and is
-                        // left in the layer set for hand-painted paths later.
-                        w[6] = 0f;
-                    }
+                    // 0 sand, 1 grass, 2 mossy rock, 3 cliff.
+                    w[0] = sand;
+                    w[1] = open * (1f - moss);
+                    w[2] = open * moss;
+                    w[3] = cliff + (alpine * 0.75f);
 
                     float total = 0f;
                     for (int i = 0; i < layerCount; i++)
@@ -398,47 +610,56 @@ namespace Emberglide.EditorTools
         }
 
         /// <summary>
-        /// Triangular falloff around <paramref name="centre"/>, used to cross-fade the grass
-        /// tiers. Wide enough on each tier that neighbours always overlap.
-        /// </summary>
-        private static float Bump(float t, float centre, float width)
-        {
-            return Mathf.Clamp01(1f - (Mathf.Abs(t - centre) / width));
-        }
-
-        /// <summary>
         /// Instanced grass — the single biggest visual difference from the mesh version, and
         /// nearly free because the terrain only renders it near the camera.
         /// </summary>
         private static void ApplyDetail(TerrainData data)
         {
-            var grassTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(
-                $"{kKitRoot}/Textures/Forest/Forest_Foliage_Grass_d.png");
+            var grassA = AssetDatabase.LoadAssetAtPath<Texture2D>($"{kIslandGrass}/Grass_A.png");
+            var grassB = AssetDatabase.LoadAssetAtPath<Texture2D>($"{kIslandGrass}/Grass_B.png");
 
-            if (grassTexture == null)
+            if (grassA == null || grassB == null)
             {
-                Debug.LogWarning("Grass detail texture not found; skipping ground cover.");
+                Debug.LogWarning("Grass detail textures not found; skipping ground cover.");
                 return;
             }
 
+            // Two prototypes rather than one. A single billboard repeated across a whole
+            // island reads as a pattern the moment two of them overlap on screen; two at
+            // different densities and sizes is enough to break that up, and the second one
+            // costs nothing extra because the terrain only renders detail near the camera.
             data.detailPrototypes = new[]
             {
                 new DetailPrototype
                 {
-                    prototypeTexture = grassTexture,
+                    prototypeTexture = grassA,
+                    renderMode = DetailRenderMode.Grass,
+                    useInstancing = false,
+                    minWidth = 0.6f,
+                    maxWidth = 1.1f,
+                    minHeight = 0.5f,
+                    maxHeight = 0.9f,
+                    noiseSpread = 0.14f,
+                    healthyColor = Color.white,
+                    dryColor = new Color(0.82f, 0.80f, 0.58f)
+                },
+                new DetailPrototype
+                {
+                    prototypeTexture = grassB,
                     renderMode = DetailRenderMode.Grass,
                     useInstancing = false,
                     minWidth = 0.4f,
                     maxWidth = 0.8f,
-                    minHeight = 0.4f,
-                    maxHeight = 0.8f,
-                    noiseSpread = 0.1f,
+                    minHeight = 0.35f,
+                    maxHeight = 0.7f,
+                    noiseSpread = 0.10f,
                     healthyColor = Color.white,
-                    dryColor = new Color(0.85f, 0.83f, 0.6f)
+                    dryColor = new Color(0.86f, 0.84f, 0.62f)
                 }
             };
 
-            var density = new int[kDetailRes, kDetailRes];
+            var sparse = new int[kDetailRes, kDetailRes];
+            var dense = new int[kDetailRes, kDetailRes];
             float step = kSize / kDetailRes;
 
             for (int y = 0; y < kDetailRes; y++)
@@ -456,11 +677,21 @@ namespace Emberglide.EditorTools
                         continue;
                     }
 
-                    density[y, x] = Random.Range(4, 12);
+                    // Clumped by the same noise the splatmap uses, so the grass agrees with
+                    // the ground texture underneath instead of speckling evenly over rock.
+                    float clump = Mathf.PerlinNoise((worldX * 0.0060f) + 13.8f,
+                                                    (worldZ * 0.0060f) + 62.1f);
+
+                    dense[y, x] = Random.Range(3, 10);
+                    if (clump > 0.55f)
+                    {
+                        sparse[y, x] = Random.Range(2, 7);
+                    }
                 }
             }
 
-            data.SetDetailLayer(0, 0, 0, density);
+            data.SetDetailLayer(0, 0, 0, sparse);
+            data.SetDetailLayer(0, 0, 1, dense);
         }
 
         private static int ApplyTrees(TerrainData data)

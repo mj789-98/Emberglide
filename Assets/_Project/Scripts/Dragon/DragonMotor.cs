@@ -23,6 +23,11 @@ namespace Emberglide.Dragon
         private float _speed;
         private bool _isTumbling;
 
+        // Cargo mass as a fraction of the stage limit (GDD 5.3). Owned by the motor rather
+        // than by the carry component because it is an aerodynamic property of the dragon,
+        // and the flight model must not have to ask anything else what it weighs.
+        private float _carryLoad;
+
         // Perched and Ground drive velocity directly instead of through the flight model.
         private bool _flightEnabled = true;
         private Vector3 _groundVelocity;
@@ -49,6 +54,7 @@ namespace Emberglide.Dragon
         public float BankDegrees => _bankDegrees;
         public float YawDegrees => _yawDegrees;
         public bool IsTumbling => _isTumbling;
+        public float CarryLoad => _carryLoad;
         public Vector3 Velocity => _rigidbody != null ? _rigidbody.linearVelocity : Vector3.zero;
 
         /// <summary>Speed as a multiple of the stage's cruise speed. Drives camera FOV and wind FX.</summary>
@@ -85,6 +91,12 @@ namespace Emberglide.Dragon
             _sinkRate = sinkRate;
             _dragScale = Mathf.Max(0f, dragScale);
             _speedCeiling = Mathf.Max(1f, speedCeiling);
+        }
+
+        /// <summary>0 when empty, 1 at the stage's maximum carry mass. Heavy cargo sinks faster and turns wider.</summary>
+        public void SetCarryLoad(float load01)
+        {
+            _carryLoad = Mathf.Clamp01(load01);
         }
 
         public void AddThrust(float acceleration)
@@ -156,7 +168,10 @@ namespace Emberglide.Dragon
             IntegrateAttitude(dt);
             IntegrateSpeed(dt);
 
-            Vector3 commanded = (transform.forward * _speed) + (Vector3.down * _sinkRate);
+            float sink = _sinkRate
+                         + (_carryLoad * _stage.GlideSinkRate * DragonFlightConstants.CarrySinkPenalty);
+
+            Vector3 commanded = (transform.forward * _speed) + (Vector3.down * sink);
             _rigidbody.linearVelocity = commanded;
             _commandedSpeed = commanded.magnitude;
 
@@ -186,7 +201,8 @@ namespace Emberglide.Dragon
             }
 
             float speedFactor = Mathf.Clamp(_speed / Mathf.Max(1f, _stage.CruiseSpeed), 0.35f, 1.6f);
-            float yawRate = -Mathf.Sin(_bankDegrees * Mathf.Deg2Rad) * _stage.YawRateDegrees * speedFactor;
+            float loadFactor = 1f - (_carryLoad * DragonFlightConstants.CarryYawPenalty);
+            float yawRate = -Mathf.Sin(_bankDegrees * Mathf.Deg2Rad) * _stage.YawRateDegrees * speedFactor * loadFactor;
             _yawDegrees += yawRate * dt;
 
             // Unity's x-euler is nose-down-positive, so a nose-up pitch is negated here.

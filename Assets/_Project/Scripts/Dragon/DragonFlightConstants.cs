@@ -24,5 +24,19 @@ namespace Emberglide.Dragon
 
         /// <summary>Ground probe distance, in collider radii.</summary>
         public const float GroundProbeRadii = 1.6f;
+
+        /// <summary>
+        /// Extra sink at maximum cargo load, as a multiple of the stage's glide sink rate.
+        /// At 1.2 a fully loaded dragon sinks 2.2x as fast, which turns a long haul into a
+        /// route you have to plan lift into rather than a straight line.
+        ///
+        /// Not per-stage: the load fed in here is already normalised against the stage's
+        /// max carry mass (GDD 6.1), so the *feel* of being fully loaded is deliberately
+        /// identical at every size. What changes with stage is what counts as full.
+        /// </summary>
+        public const float CarrySinkPenalty = 1.2f;
+
+        /// <summary>Fraction of the yaw rate lost at maximum cargo load. Heavy cargo widens the turn.</summary>
+        public const float CarryYawPenalty = 0.5f;
     }
 }

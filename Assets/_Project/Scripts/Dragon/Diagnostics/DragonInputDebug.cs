@@ -5,9 +5,9 @@ namespace Emberglide.Dragon.Diagnostics
     /// <summary>
     /// Reports raw input as it arrives, so a touch layout can be verified by thumb.
     ///
-    /// Three of the four GDD 14 buttons (Fire, Roar, Grab) deliver input but drive nothing
-    /// until Phase 3, which makes them feel broken when they are actually fine. This proves
-    /// the press landed.
+    /// All four GDD 14 buttons now drive a verb, so this is no longer proving that a dead
+    /// button registered. It stays because it separates "the touch control missed my thumb"
+    /// from "the verb found nothing to act on" — two failures that look identical in play.
     ///
     /// Deliberately NOT editor-only: the whole point is to read it in a device build. Remove
     /// the component at Phase 7.
@@ -55,21 +55,21 @@ namespace Emberglide.Dragon.Diagnostics
 
             Steer = input.Steer;
             FlapHeld = input.FlapHeld;
-            FireHeld = input.FirePressed;
+            FireHeld = input.FireHeld;
 
             ReportHold("FLAP", FlapHeld, ref _flapWasHeld, " -> drives Flap state");
-            ReportHold("FIRE", FireHeld, ref _fireWasHeld, " (no effect until Phase 3)");
+            ReportHold("FIRE", FireHeld, ref _fireWasHeld, " -> breath cone");
 
             if (input.RoarPressed)
             {
                 _roarFlash = _flashDuration;
-                Log("ROAR tapped (no effect until Phase 3)");
+                Log("ROAR tapped");
             }
 
             if (input.GrabPressed)
             {
                 _grabFlash = _flashDuration;
-                Log("GRAB tapped (no effect until Phase 3)");
+                Log("GRAB tapped");
             }
 
             _roarFlash = Mathf.Max(0f, _roarFlash - Time.unscaledDeltaTime);

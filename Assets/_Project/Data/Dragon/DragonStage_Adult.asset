@@ -39,9 +39,14 @@ MonoBehaviour:
   _groundTurnRateDegrees: 100
   _fireRange: 18
   _fireConeDegrees: 28
+  _maxFire: 165
+  _fireCostPerSecond: 30
   _fireRegenPerSecond: 12
+  _grabRangeMetres: 8.5
   _maxCarryMassKg: 500
   _roarRadius: 130
+  _roarCooldownSeconds: 2.6
+  _echoHintRadius: 150
   _cameraBoomLength: 16
   _stunImpactSpeed: 30
   _stunDuration: 1.6

@@ -1,3 +1,4 @@
+using Emberglide.Core;
 using UnityEngine;
 
 namespace Emberglide.Dragon
@@ -60,9 +61,19 @@ namespace Emberglide.Dragon
         [Header("Verbs — Phase 3")]
         [SerializeField] private float _fireRange = 8f;
         [SerializeField] private float _fireConeDegrees = 22f;
+        [Tooltip("Fire meter capacity. Separate from stamina so breathing never costs you the ability to flap home (GDD 5.2).")]
+        [SerializeField] private float _maxFire = 100f;
+        [Tooltip("Meter drained per second of continuous flame.")]
+        [SerializeField] private float _fireCostPerSecond = 30f;
         [SerializeField] private float _fireRegenPerSecond = 10f;
+        [Tooltip("Roughly the dragon's own body length. Grabbing is a contact action, not a ranged one.")]
+        [SerializeField] private float _grabRangeMetres = 3.5f;
         [SerializeField] private float _maxCarryMassKg = 25f;
         [SerializeField] private float _roarRadius = 60f;
+        [Tooltip("Short by design (GDD 5.4) — the roar costs no resource, so the cooldown is the only thing stopping it being held.")]
+        [SerializeField] private float _roarCooldownSeconds = 3f;
+        [Tooltip("Echo hint reach. GDD 5.4 fixes this at ~150 m for every stage: a bigger dragon should not be better at finding secrets.")]
+        [SerializeField] private float _echoHintRadius = 150f;
 
         [Header("Camera")]
         [SerializeField] private float _cameraBoomLength = 6f;
@@ -108,9 +119,14 @@ namespace Emberglide.Dragon
 
         public float FireRange => _fireRange;
         public float FireConeDegrees => _fireConeDegrees;
+        public float MaxFire => _maxFire;
+        public float FireCostPerSecond => _fireCostPerSecond;
         public float FireRegenPerSecond => _fireRegenPerSecond;
+        public float GrabRangeMetres => _grabRangeMetres;
         public float MaxCarryMassKg => _maxCarryMassKg;
         public float RoarRadius => _roarRadius;
+        public float RoarCooldownSeconds => _roarCooldownSeconds;
+        public float EchoHintRadius => _echoHintRadius;
 
         public float CameraBoomLength => _cameraBoomLength;
 

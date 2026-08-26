@@ -5,7 +5,7 @@
 **Platform:** Android (Google Play), **landscape only** (auto-rotate between landscape-left and landscape-right)
 **Engine:** Unity 6 LTS (6000.4.0f1), Universal Render Pipeline (mobile settings)
 **Developer:** Manas Joshi (MJ4410)
-**Status:** Phase 1 (Flight feel) substantially built, gate **not** signed off; Phase 2 (Tech spine) started ahead of that sign-off by developer decision — see §12.1 and §12.2. Last updated 2026-08-21.
+**Status:** Phase 1 (Flight feel) substantially built, gate **not** signed off; Phase 2 (Tech spine) and Phase 3 (Verbs) both started ahead of that sign-off by developer decision — see §12.1, §12.2 and §12.3. Last updated 2026-08-25.
 **Document owner:** this file is the single source of truth. If code and this doc disagree, update this doc in the same commit.
 
 ---
@@ -142,6 +142,7 @@ If not met after three weeks, the project stops. Do not proceed to art or conten
 ### 5.2 Fire breath (the interaction verb)
 
 - Held button, cone-shaped emitter **locked to the dragon's forward vector**, with mild auto-aim assist toward nearby `Burnable`s (unaimable on a touchscreen otherwise). Consumes a separate fire meter that regenerates over time.
+- **Built (Phase 3).** The assist reaches 2.2× the cone half-angle for a single best target, and only when nothing is genuinely inside the cone — so it forgives a thumb without ever firing at something the player was not looking at. Targets are measured to their near edge rather than their pivot, and each is line-of-sight checked so the flame does not pass through hills. The meter is per-stage: Hatchling holds 100 units, spends 30/s and regenerates 10/s — 3.3 seconds of continuous flame against a 10-second recharge.
 - Interacts only with objects carrying a `Burnable` component. **There is no fire spread simulation.**
 - Uses: light braziers (opens gates), burn thorn walls (opens cave mouths), scorch fields (flushes out hidden creatures/collectibles), cook prey, melt ice (frost-gated content).
 - Later stages: longer range, wider cone, faster regen.
@@ -152,12 +153,15 @@ If not met after three weeks, the project stops. Do not proceed to art or conten
 - Carry mass affects flight: heavy objects increase sink rate and reduce turn rate. Each stage raises the max carry mass (see §6.1) — a Hatchling cannot lift a goat, which is the point.
 - Uses: carry goats/boats/boulders, drop objects on targets, carry a burning log to a distant unlit brazier, deliver items for challenges, fish by skimming water.
 - This mechanic is cheap to implement and generates the most emergent fun per line of code. Prioritise it early.
+- **Built (Phase 3).** Cargo latches to a talon anchor as a kinematic parent rather than through a joint — a sprung body at 45 m/s dive speed oscillates visibly, and precise drops need the object exactly where the player sees it. Collision between cargo and its carrier is ignored, or grabbing a boulder at speed would stun you on your own cargo (§5.7). Load feeds the flight model directly: at maximum carry mass, sink rate rises to 2.2× and yaw rate halves. Because load is normalised against the stage limit, **being fully loaded feels identical at every size** — what changes with stage is what counts as full.
 
 ### 5.4 Roar (the discovery verb)
 
 - Short cooldown, no resource cost.
 - Scatters herds (stampede), wakes stone dragons on cliffs, scares villagers indoors. At Ancient stage, the shadow alone does this.
 - **Echo hint:** returns a vague directional shimmer and audio cue toward the nearest undiscovered secret within ~150 m. It says *"something is that way"* — it does **not** outline or mark the secret. A free, spammable detector would turn Pillar 2 into "hold roar while flying"; a directional nudge keeps the looking intact while giving a stuck player a recourse.
+
+**Built (Phase 3).** The roar reaches every `RoarReceiver` inside the stage radius with an intensity that falls from 1 at the dragon to 0 at the edge, so a responder can scale its reaction to how close the dragon actually was. The echo hint returns a **flattened bearing only** — no distance, no marker, and deliberately no vertical component, because telling the player the secret is below them is most of the answer. Its 150 m radius is the same at every stage: a bigger dragon must not be better at finding secrets.
 
 ### 5.5 Elemental breath unlocks (the gating system)
 
@@ -172,6 +176,8 @@ This is the highest-leverage design element in the game: a ~2 km island gets mea
 ### 5.6 Ground locomotion
 
 The dragon has **full ground locomotion**: idle, walk, run, turn-in-place, takeoff, landing. Frozen water and chilled lava crusts from §5.5 are genuinely walkable surfaces, and cave interiors can have on-foot sections.
+
+**Built (Phase 3).** `GroundState` reports a `GroundGait` of Idle / TurnInPlace / Walk / Run, which is what the sourced model's ground animation set will be driven from. The awkwardness is authored, not accidental: speed ramps over 0.55 s, turning under way is 0.65× the on-the-spot rate, and **anything over 42° cannot be walked up**. That last rule matters — without it the ground controller quietly becomes a way to walk up the caldera wall that §5.1 wants you to work ridge lift for. Downhill on an over-steep face stays allowed, or a dragon that slid onto one would be pinned there.
 
 Cost, recorded honestly: the sourced dragon model must ship with a **complete ground animation set in addition to the flight set**. Most rigged dragon assets have one or the other, which narrows model selection sharply. Budget roughly +1 week in Phase 3 for the ground controller and the flight↔ground transitions.
 
@@ -429,7 +435,7 @@ Each phase ends in a playable build on a real mid-range Android device. Do not s
 |---|---|---|---|---|
 | 1. Flight feel | 2–3 | Grey-box island, glide/flap/dive/soar/thermals, spring-arm camera, controls | **Both §5.1 gate criteria met.** If not, stop the project. | 🟡 In progress |
 | 2. Tech spine | 3 | Streaming decision, chunk streaming, impostor layer, addressables, profiled on device | Holds the selected frame rate flying at max speed across the island | ⬜ Not started |
-| 3. Verbs | 2 + 1 | Grab & carry, fire breath + burnables, roar, **ground locomotion** | Each verb has at least three distinct uses in the grey-box world | ⬜ Not started |
+| 3. Verbs | 2 + 1 | Grab & carry, fire breath + burnables, roar, **ground locomotion** | Each verb has at least three distinct uses in the grey-box world | 🟡 In progress |
 | 4. Growth loop | 2 | XP, four stages, stage-up ceremony, one gated element (Frost) | Revisit loop demonstrably makes old areas feel new. **Re-tune §6.3 here.** | ⬜ Not started |
 | 5. World build | 4 | Regions, 8–10 landmarks, wildlife, villages, day/night, lighting bake | Island readable and navigable without a minimap | ⬜ Not started |
 | 6. Activities & meta | 3 | Ring races, herding, brazier chains, cave dives, Scales, cosmetics | A 3-minute session feels complete | ⬜ Not started |
@@ -453,7 +459,7 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 - ✅ Desktop dev controls (keyboard + gamepad)
 - ✅ **Touch controls** — virtual stick + Flap/Fire/Roar/Grab (§14). Built on the Input System's on-screen controls pointed at gamepad control paths, so touch arrives through the *same* actions as keyboard and gamepad — there is no second input path to keep in sync.
 
-  **All four buttons deliver input; only Flap does anything yet.** Verified: a FLAP press drives Glide→Flap with the dragon climbing and stamina draining, a stick drag drives 57.5° of pitch, and a FIRE press sets `FirePressed` true while held. But nothing reads `FirePressed`, `RoarPressed` or `GrabPressed` — fire breath (§5.2), grab (§5.3) and roar (§5.4) are Phase 3. The buttons exist now so the thumb layout can be judged as a whole, which means Phase 3 is only "consume an input that already arrives" rather than also a UI job.
+  **All four buttons now drive a verb.** Verified in Phase 1: a FLAP press drives Glide→Flap with the dragon climbing and stamina draining, and a stick drag drives 57.5° of pitch. Fire, Grab and Roar were dead until Phase 3 consumed them (§12.3); building the layout early meant the thumb positions could be judged as a whole, and Phase 3 was then only "consume an input that already arrives" rather than also a UI job. That paid off exactly as intended.
 - ✅ TextMesh Pro essentials imported (§11.4)
 - ✅ `FlightProbe` instrumentation (§11.6)
 - ✅ Quality / frame-rate policy code (§4.1)
@@ -474,7 +480,7 @@ Last updated 2026-08-20. Phase 1 is **not signed off** — see the gate below.
 
 - Landing needs a precise flare (bleed below 12 m/s, then level off). Works, but fussy — first tuning candidate.
 - Ground-collision response at glancing angles is crude.
-- `GroundState` exists and functions but has no animation and is untested; real ground locomotion is Phase 3 work (§5.6).
+- `GroundState` has no animation and is untested on device. The controller itself was rebuilt in Phase 3 (§5.6); the animation set waits on a sourced model.
 - Sink rate is constant regardless of speed. A real glide polar (sink rising with airspeed) would make speed management meaningful and give dive-soar chains more reason to exist — see §5.1.
 
 ### 12.2 Phase 2 approach — measure before architecting
@@ -492,6 +498,32 @@ Decision rule once the device number is in:
 - **Holds target with headroom** → skip chunk streaming entirely. Keep the world one scene, spend Phase 2 on the landmark impostor layer and LOD/batching discipline instead.
 - **Close but hitching** → fix LODs, culling, batching and fog distance first. These are cheaper than streaming and usually sufficient.
 - **Genuinely over budget** → build streaming, and let the profile say what granularity is needed. The §11.2 constraints still apply: velocity-vector prefetch, ~512 m cells (256 m gives only 3.4 s of warning at 75 m/s), hysteresis, and a resident landmark impostor layer.
+
+### 12.3 Phase 3 progress
+
+Last updated 2026-08-25. **Started ahead of the Phase 1 gate**, the same developer decision recorded for Phase 2 in §12.2, and it carries the same risk: if criterion 1 fails and the flight model has to change, the verbs are built on top of it. They are deliberately decoupled — every verb is a component driven from `DragonController`, not a flight state — so a flight retune should not reach them.
+
+**Built:**
+
+- ✅ **Fire breath** (§5.2) — `DragonBreath` + `Burnable`. Cone with edge-measured targets, capped multi-target, line-of-sight per target, per-stage meter with a refire threshold so an empty meter does not stutter.
+- ✅ **Grab and carry** (§5.3) — `DragonCarry` + `Carryable`. Explicit toggle, mass gate against the §6.1 limit, cargo-vs-carrier collision ignored, load fed into sink and yaw.
+- ✅ **Roar** (§5.4) — `DragonRoar` + `RoarReceiver` (`RoarScatter`, `RoarWake`), plus the echo hint over `Discoverable`.
+- ✅ **Ground locomotion** (§5.6) — gaits, acceleration ramp, turn-in-place, 42° slope limit, coyote time into Glide.
+- ✅ **Verb sandbox** (`Emberglide/Phase 3/Build Verb Sandbox`) — the nine gate uses, built as grey-box primitives.
+- ✅ Debug HUD reads fire meter and target, cargo and load, roar cooldown and echo bearing, and gait.
+
+**Two design decisions worth keeping:**
+
+- **Verb input is latched in `Update` and consumed in `FixedUpdate`.** `WasPressedThisFrame` is a frame question; FixedUpdate may run twice in a frame or not at all. Read directly there it would eat grabs on a slow frame and double them on a fast one. Everything else the dragon does runs on the physics clock, so the presses are queued to meet it rather than the verbs being moved off it.
+- **No fire-spread simulation, exactly as §5.2 says.** A `Burnable` is a switch with a fuse. The one exception is contact ignition (`ignitesOthersWithin`), which exists solely to make "carry a burning log to an unlit brazier" work, and it is proximity-based rather than collision-based because a carried log is kinematic and parented — precisely the contact case Unity does not reliably report.
+
+**Not done:**
+
+- ❌ **The gate itself.** The nine uses exist and are wired; none has been played. The criterion is "each verb has at least three *distinct* uses", and distinctness is a judgement that has to be made with a controller in hand.
+- ❌ **No VFX, no audio.** The flame is a cone test with no cone to look at, and the roar is silent. Phase 7 owns both, but a roar you cannot hear is hard to judge — expect placeholder audio to become necessary before the gate can be signed.
+- ❌ **Ground animation set** — blocked on sourcing a model with both flight and ground rigs (§5.6 budgets +1 week for this).
+- ❌ **Talon anchor** — cargo hangs off the dragon root until there is a rig with a talon bone.
+- ❌ **Touch buttons untested against live verbs.** They deliver input (§12.1); nothing has confirmed the thumb layout still works when the buttons actually do something.
 
 ## 13. Naming
 

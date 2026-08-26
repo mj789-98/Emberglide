@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Emberglide.Dragon.States;
+using Emberglide.Dragon.Verbs;
 using Emberglide.World;
 using UnityEngine;
 
@@ -27,12 +28,27 @@ namespace Emberglide.Dragon
 
         private DragonStageData _stage;
 
+        // Latched in Update, consumed in FixedUpdate. WasPressedThisFrame is a *frame*
+        // question, and FixedUpdate may run twice in a frame or not at all — reading it
+        // there directly would silently eat grabs on a slow frame and double them on a fast
+        // one. Everything else the dragon does already runs on the physics clock, so the
+        // presses are queued to meet it rather than moving the verbs off it.
+        private bool _grabQueued;
+        private bool _roarQueued;
+
         public DragonMotor Motor { get; private set; }
         public DragonInput Input { get; private set; }
         public DragonStamina Stamina { get; private set; }
 
+        public DragonCarry Carry { get; private set; }
+        public DragonBreath Breath { get; private set; }
+        public DragonRoar Roar { get; private set; }
+
         public DragonStageData Stage => _stage;
         public DragonStateId CurrentState => _machine.CurrentId;
+
+        /// <summary>What the legs are doing (GDD 5.6). Meaningless unless <see cref="CurrentState"/> is Ground.</summary>
+        public GroundGait Gait { get; private set; }
         public Vector3 LastImpactNormal { get; private set; } = Vector3.up;
 
         public bool IsInLift => _activeLift.Count > 0;
@@ -63,6 +79,8 @@ namespace Emberglide.Dragon
             ApplyStage(_startingStage);
             Stamina = new DragonStamina(_stage.MaxStamina);
 
+            SetUpVerbs();
+
             _machine.Register(new GlideState(this));
             _machine.Register(new FlapState(this));
             _machine.Register(new DiveState(this));
@@ -77,6 +95,19 @@ namespace Emberglide.Dragon
             Input.Enable();
             Motor.Collided += OnMotorCollided;
             _machine.Start(DragonStateId.Glide);
+        }
+
+        private void Update()
+        {
+            if (Input.GrabPressed)
+            {
+                _grabQueued = true;
+            }
+
+            if (Input.RoarPressed)
+            {
+                _roarQueued = true;
+            }
         }
 
         private void OnDisable()
@@ -95,6 +126,7 @@ namespace Emberglide.Dragon
         private void FixedUpdate()
         {
             _machine.Tick(Time.fixedDeltaTime);
+            TickVerbs(Time.fixedDeltaTime);
 
             if (IsInLift)
             {
@@ -102,9 +134,62 @@ namespace Emberglide.Dragon
             }
         }
 
+        /// <summary>
+        /// The Phase 3 verbs (GDD 5.2-5.4) are separate components so each one can be read,
+        /// tuned and disabled on its own, but they are added here rather than authored on
+        /// the prefab: a dragon without them is not a dragon, and a missing component would
+        /// show up as a verb that quietly does nothing.
+        /// </summary>
+        private void SetUpVerbs()
+        {
+            Carry = Ensure<DragonCarry>();
+            Breath = Ensure<DragonBreath>();
+            Roar = Ensure<DragonRoar>();
+            Ensure<DragonDiscovery>();
+
+            Carry.Initialise(this, _bodyCollider);
+            Breath.Initialise(this);
+            Roar.Initialise(this);
+        }
+
+        private T Ensure<T>() where T : Component
+        {
+            T existing = GetComponent<T>();
+            return existing != null ? existing : gameObject.AddComponent<T>();
+        }
+
+        /// <summary>
+        /// Verbs are usable from every state except Stunned, on the ground as much as in the
+        /// air — a dragon that cannot breathe fire while perched at a brazier would make the
+        /// most obvious use of the verb the one that does not work.
+        /// </summary>
+        private void TickVerbs(float deltaTime)
+        {
+            bool stunned = _machine.CurrentId == DragonStateId.Stunned;
+
+            bool grab = _grabQueued && !stunned;
+            bool roar = _roarQueued && !stunned;
+            _grabQueued = false;
+            _roarQueued = false;
+
+            Breath.Tick(deltaTime, !stunned && Input.FireHeld);
+            Carry.Tick(grab);
+
+            if (roar)
+            {
+                Roar.TryRoar();
+            }
+        }
+
         public void ChangeState(DragonStateId id)
         {
             _machine.Request(id);
+        }
+
+        /// <summary>Called by <see cref="GroundState"/> each step. The animator will read <see cref="Gait"/> once there is a rig to drive.</summary>
+        public void ReportGait(GroundGait gait)
+        {
+            Gait = gait;
         }
 
         /// <summary>
@@ -183,9 +268,10 @@ namespace Emberglide.Dragon
             ChangeState(DragonStateId.Flap);
         }
 
-        /// <summary>Phase 3 (GDD 5.3). A stun drops cargo; there is nothing to drop yet.</summary>
+        /// <summary>A hard impact drops whatever you were carrying (GDD 5.7).</summary>
         public void DropCarriedObject()
         {
+            Carry?.Drop();
         }
 
         private void OnMotorCollided(float impactSpeed, Vector3 normal)

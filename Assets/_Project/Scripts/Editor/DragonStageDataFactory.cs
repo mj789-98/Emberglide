@@ -1,4 +1,5 @@
 using System.IO;
+using Emberglide.Core;
 using Emberglide.Dragon;
 using UnityEditor;
 using UnityEngine;
@@ -30,6 +31,7 @@ namespace Emberglide.EditorTools
                 s.MaxStamina = 100f; s.FlapDrain = 34f; s.StaminaRegen = 12f;
                 s.Walk = 2.2f; s.Run = 6f; s.GroundTurn = 160f;
                 s.FireRange = 8f; s.FireCone = 22f; s.FireRegen = 10f; s.CarryMass = 25f; s.RoarRadius = 60f;
+                s.MaxFire = 100f; s.FireCost = 30f; s.GrabRange = 3.5f; s.RoarCooldown = 3.0f; s.EchoRadius = 150f;
                 s.Boom = 6f; s.StunSpeed = 22f; s.StunDuration = 1.4f; s.SafeLanding = 12f;
             });
 
@@ -44,6 +46,7 @@ namespace Emberglide.EditorTools
                 s.MaxStamina = 130f; s.FlapDrain = 32f; s.StaminaRegen = 13f;
                 s.Walk = 3.0f; s.Run = 7.5f; s.GroundTurn = 130f;
                 s.FireRange = 12f; s.FireCone = 24f; s.FireRegen = 11f; s.CarryMass = 120f; s.RoarRadius = 90f;
+                s.MaxFire = 130f; s.FireCost = 30f; s.GrabRange = 5.5f; s.RoarCooldown = 2.8f; s.EchoRadius = 150f;
                 s.Boom = 10f; s.StunSpeed = 26f; s.StunDuration = 1.5f; s.SafeLanding = 14f;
             });
 
@@ -58,6 +61,7 @@ namespace Emberglide.EditorTools
                 s.MaxStamina = 165f; s.FlapDrain = 30f; s.StaminaRegen = 14f;
                 s.Walk = 3.8f; s.Run = 9f; s.GroundTurn = 100f;
                 s.FireRange = 18f; s.FireCone = 28f; s.FireRegen = 12f; s.CarryMass = 500f; s.RoarRadius = 130f;
+                s.MaxFire = 165f; s.FireCost = 30f; s.GrabRange = 8.5f; s.RoarCooldown = 2.6f; s.EchoRadius = 150f;
                 s.Boom = 16f; s.StunSpeed = 30f; s.StunDuration = 1.6f; s.SafeLanding = 17f;
             });
 
@@ -73,6 +77,7 @@ namespace Emberglide.EditorTools
                 s.MaxStamina = 200f; s.FlapDrain = 28f; s.StaminaRegen = 15f;
                 s.Walk = 4.5f; s.Run = 11f; s.GroundTurn = 75f;
                 s.FireRange = 26f; s.FireCone = 32f; s.FireRegen = 14f; s.CarryMass = 2000f; s.RoarRadius = 180f;
+                s.MaxFire = 200f; s.FireCost = 30f; s.GrabRange = 13f; s.RoarCooldown = 2.4f; s.EchoRadius = 150f;
                 s.Boom = 24f; s.StunSpeed = 34f; s.StunDuration = 1.8f; s.SafeLanding = 20f;
             });
 
@@ -137,9 +142,14 @@ namespace Emberglide.EditorTools
 
             so.FindProperty("_fireRange").floatValue = values.FireRange;
             so.FindProperty("_fireConeDegrees").floatValue = values.FireCone;
+            so.FindProperty("_maxFire").floatValue = values.MaxFire;
+            so.FindProperty("_fireCostPerSecond").floatValue = values.FireCost;
             so.FindProperty("_fireRegenPerSecond").floatValue = values.FireRegen;
+            so.FindProperty("_grabRangeMetres").floatValue = values.GrabRange;
             so.FindProperty("_maxCarryMassKg").floatValue = values.CarryMass;
             so.FindProperty("_roarRadius").floatValue = values.RoarRadius;
+            so.FindProperty("_roarCooldownSeconds").floatValue = values.RoarCooldown;
+            so.FindProperty("_echoHintRadius").floatValue = values.EchoRadius;
 
             so.FindProperty("_cameraBoomLength").floatValue = values.Boom;
 
@@ -180,6 +190,7 @@ namespace Emberglide.EditorTools
             public float MaxStamina, FlapDrain, StaminaRegen;
             public float Walk, Run, GroundTurn;
             public float FireRange, FireCone, FireRegen, CarryMass, RoarRadius;
+            public float MaxFire, FireCost, GrabRange, RoarCooldown, EchoRadius;
             public float Boom;
             public float StunSpeed, StunDuration, SafeLanding;
         }

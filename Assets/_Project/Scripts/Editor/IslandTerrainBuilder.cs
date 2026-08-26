@@ -196,9 +196,20 @@ namespace Emberglide.EditorTools
             // sinking into the water. Wobble the radius so the coast is not a perfect circle.
             float bearingNoise = Mathf.PerlinNoise((x * 0.0009f) + 31.7f, (z * 0.0009f) + 18.2f) - 0.5f;
             float coastRadius = 820f + (bearingNoise * 280f);
-            float coast = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(coastRadius, coastRadius + 240f, distanceFromCentre));
 
-            return (height * coast) - ((1f - coast) * 90f);
+            // Measured: the old 240m falloff collapsed ~150m of land AND plunged to -90m across
+            // that same span, giving the coastal band a 45.5 degree median slope with half of it
+            // over 45 -- a wall, not a shore. Widening the run to 420m and shallowing the near
+            // shelf brings that to roughly 25 degrees, which is a beach you can land on.
+            float coast = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(coastRadius, coastRadius + 420f, distanceFromCentre));
+
+            // The seabed deepens with distance instead of dropping to a flat -90 shelf. Shallow
+            // water near the shore reads turquoise and deep water reads blue, which is most of
+            // what sells an island from the air.
+            float offshore = Mathf.InverseLerp(coastRadius, coastRadius + 900f, distanceFromCentre);
+            float seabed = Mathf.Lerp(22f, 130f, offshore * offshore);
+
+            return (height * coast) - ((1f - coast) * seabed);
         }
 
         private static float Plateau(float x, float z, Vector2 centre, float radius, float falloff, float height)

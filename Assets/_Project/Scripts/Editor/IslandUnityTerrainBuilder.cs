@@ -685,6 +685,54 @@ namespace Emberglide.EditorTools
                     // Summits go bare above the treeline.
                     float alpine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(300f + edge, 420f, height));
 
+                    // HIGH COUNTRY BREAKUP.
+                    //
+                    // The peaks read bald, and the reason is structural rather than a bad
+                    // number: above the treeline `bare` saturates to ~1 and the only thing
+                    // still varying is a smooth altitude ramp, so a summit came out as one
+                    // uninterrupted wash of rock from shoulder to top. Nothing was wrong with
+                    // it -- there was simply nothing in it.
+                    //
+                    // A fourth field, sitting between `patch` and `fine` in scale, drives the
+                    // three things that break it up.
+                    float alpNoise = Mathf.PerlinNoise((worldX * 0.0105f) + 41.3f,
+                                                       (worldZ * 0.0105f) + 77.5f); // ~95m
+
+                    // How far into high country a cell is. Kept separate from `alpine` so
+                    // scree and tufts can start on the shoulders, well below the treeline --
+                    // tying them to the same ramp would just draw a second contour.
+                    float highland = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(130f, 250f, height));
+
+                    // Perlin almost never reaches 0 or 1 -- in practice it lives around 0.5,
+                    // roughly 0.30..0.70. Thresholding it raw (and then running the result
+                    // through SmoothStep, which crushes small values further) is why the first
+                    // attempt at this moved the summit layer by about one percent. These two
+                    // remaps stretch the range the noise ACTUALLY occupies out to a full 0..1,
+                    // and everything below keys off them rather than off the raw fields.
+                    float alpBand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.40f, 0.62f, alpNoise));
+                    float tuftBand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.64f, patch));
+
+                    // Ground gentle enough that loose material and soil stay put -- but not a
+                    // hard gate. Scree really does collect on benches rather than faces, and
+                    // the first attempt modelled that honestly with a pure shelf term. The
+                    // trouble is that the bald ground IS the steep ground: where cliff runs to
+                    // 50% of a band, shelf has already fallen to ~0.1, so the breakup landed
+                    // everywhere except the places that needed it. The floor lets faces take a
+                    // share while benches still take most.
+                    float shelf = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.45f, 1.15f, steep));
+                    float bench = 0.30f + (0.70f * shelf);
+
+                    // Scree and soil gathering in the hollows and along the benches.
+                    float scree = alpBand * bench * highland;
+
+                    // Grass hanging on in sheltered spots, thinning towards the summit so the
+                    // very top still goes properly bare. Keyed to `patch` rather than
+                    // `alpNoise` so tufts and scree do not land in the same places, and to the
+                    // strict shelf, because soil deep enough to hold grass really does need a
+                    // bench.
+                    float tuft = tuftBand * shelf * highland
+                                 * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(340f, 450f, height));
+
                     // Dirt is the transition, and it has to be broad or grass meets rock along
                     // a line -- but only that. The mossy rock this replaces was a green-grey,
                     // so it could run from p25 of the slope range and still read as vegetated
@@ -730,12 +778,38 @@ namespace Emberglide.EditorTools
                     w[4] = clearing * tint;
                     w[5] = open * dirt;
 
-                    // The rock splits by altitude: crags below the treeline stay cliff grey,
-                    // everything above it turns over to the darker volcanic set, so a peak is
-                    // not just more of the same stone as its own foot.
+                    // Hand part of the bare rock over to scree and tufts. Taken FROM the rock
+                    // rather than added alongside it, so the peaks gain variety without the
+                    // island quietly losing a quarter of its geology to the normalise below.
                     float bare = rock + (alpine * 0.75f);
-                    w[6] = bare * (1f - alpine);
-                    w[7] = bare * alpine;
+
+                    float screeTake = bare * scree * 0.85f;
+                    float tuftTake = bare * tuft * 0.60f;
+                    bare = Mathf.Max(0f, bare - screeTake - tuftTake);
+
+                    w[5] += screeTake;
+                    w[1] += tuftTake * (1f - tint);
+                    w[2] += tuftTake * tint;
+
+                    // The rock splits by altitude: crags below the treeline stay cliff grey,
+                    // everything above turns over to the darker volcanic set, so a peak is not
+                    // just more of the same stone as its own foot.
+                    //
+                    // The handover is deliberately NOT a clean contour. Perturbing it by the
+                    // same field that drives the scree interleaves the two rocks in patches,
+                    // and that interleaving is most of what stops a summit reading as one
+                    // flat sheet.
+                    // Weighted hard, and for a reason that is about tone rather than about
+                    // geology. Measured, Dirt is rgb(141,115,87) and Cliff_2 is rgb(128,124,114)
+                    // -- close enough that mixing them in any ratio still reads as one tan
+                    // sheet, which is why an earlier pass produced a convincing spread of
+                    // NUMBERS across the high bands and no visible change at all. Summit rock
+                    // is rgb(69,71,79). It is the only high-contrast ground in the palette, so
+                    // it is the layer that actually does the breaking up.
+                    float summitMix = Mathf.Clamp01(alpine + (alpBand * 0.95f * highland));
+
+                    w[6] = bare * (1f - summitMix);
+                    w[7] = bare * summitMix;
 
                     float total = 0f;
                     for (int i = 0; i < layerCount; i++)

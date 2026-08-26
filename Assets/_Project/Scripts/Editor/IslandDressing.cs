@@ -215,8 +215,13 @@ namespace Emberglide.EditorTools
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
+            // Occlusion only. BatchingStatic was here and is wrong for this content: static
+            // batching is enabled in Player Settings and takes precedence over GPU instancing,
+            // so it would pull these off the instanced path and duplicate their vertex data
+            // into combined meshes. Instancing is the better path for many copies of a few
+            // meshes, and it is already what these materials are set up for.
             GameObjectUtility.SetStaticEditorFlags(instance,
-                StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic);
+                StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
         }
 
         private static List<GameObject> LoadSet(IEnumerable<string> names)

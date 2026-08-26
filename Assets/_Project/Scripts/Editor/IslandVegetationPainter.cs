@@ -377,11 +377,38 @@ namespace Emberglide.EditorTools
                 go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
                 go.transform.localScale = Vector3.one * Random.Range(0.85f, 1.3f);
                 go.name = prefab.name;
+                ConfigureProp(go);
                 Undo.RegisterCreatedObjectUndo(go, "Plant Vegetation");
 
                 // Keep spacing honest against props planted earlier in this same pass.
                 _nearbyXZ.Add(new Vector2(p.x, p.z));
             }
+        }
+
+        /// <summary>
+        /// Brings a freshly planted prop in line with the rest of the island's dressing.
+        ///
+        /// This existed only in IslandDressing, and the brush did not call it -- so every prop
+        /// planted by hand arrived casting realtime shadows and with no static flags at all.
+        /// Measured before the fix: 10,481 props, 10,481 of them shadow casters, 0 static.
+        /// </summary>
+        private static void ConfigureProp(GameObject instance)
+        {
+            foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                // Shadows off: this much foliage casting realtime shadows is the fastest way
+                // to lose the frame budget (GDD 11.3).
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            // Occlusion only -- deliberately NOT BatchingStatic. Static batching is enabled in
+            // Player Settings and takes precedence over GPU instancing, so marking these would
+            // switch ~10k props off the instanced path AND duplicate their vertex data into
+            // combined meshes. At roughly 18M triangles across the set that is a memory bill
+            // this project cannot pay on a phone, to replace a batching path that is already
+            // the better one for many copies of a few meshes.
+            GameObjectUtility.SetStaticEditorFlags(instance,
+                StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
         }
 
         /// <summary>

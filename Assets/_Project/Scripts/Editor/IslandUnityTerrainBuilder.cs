@@ -447,8 +447,31 @@ namespace Emberglide.EditorTools
             // per-pixel normal path is off and shaded slopes render black.
             terrain.drawInstanced = true;
 
-            terrain.treeDistance = 2000f;
-            terrain.treeBillboardDistance = 260f;
+            // TREES.
+            //
+            // treeBillboardDistance was 260, which read as "trees billboard past 260m" and did
+            // nothing at all. Unity only billboards trees that ship a BillboardAsset -- that is
+            // a SpeedTree feature. These are Polytope prefabs with a plain LODGroup, and none
+            // of the eight prototypes has a BillboardRenderer, so the setting was inert and
+            // every tree inside treeDistance was drawn as a mesh. Parked at treeDistance so it
+            // cannot be misread as doing something again.
+            //
+            // That left treeDistance carrying the whole cost, and it was at 2000 on a 2.8km
+            // terrain -- effectively "draw the entire island's trees, always". Counted from a
+            // representative flying viewpoint:
+            //
+            //     2000m -> 23,857 trees (95% of the island)
+            //     1200m -> 16,324 (65%)
+            //      800m ->  8,047 (32%)
+            //      500m ->  3,717 (15%)
+            //
+            // 800 cuts the tree load roughly 3x for the trees that were smallest on screen.
+            // The prototypes only carry 2 LODs, so there is no cheaper tier to fall through
+            // to -- distance is the only lever until the landmark impostor layer lands
+            // (GDD 11.2, decision 19), which is where distant silhouettes are supposed to
+            // come from anyway. Revisit this number then.
+            terrain.treeDistance = 800f;
+            terrain.treeBillboardDistance = 800f;
             terrain.detailObjectDistance = 190f;
             terrain.detailObjectDensity = 0.85f;
 

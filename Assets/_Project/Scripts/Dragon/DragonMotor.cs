@@ -68,6 +68,13 @@ namespace Emberglide.Dragon
         /// <summary>Speed as a multiple of the stage's cruise speed. Drives camera FOV and wind FX.</summary>
         public float SpeedRatio => _stage == null ? 0f : _speed / Mathf.Max(1f, _stage.CruiseSpeed);
 
+        /// <summary>
+        /// Surface angle under the dragon, from the downward ray rather than the sphere cast.
+        /// Callers deciding what the ground IS want this; the sphere cast's normal is taken at
+        /// the point the sphere touches, which on a slope is up-slope and steeper.
+        /// </summary>
+        public Vector3 GroundNormal => _groundNormal;
+
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody>();
@@ -112,11 +119,28 @@ namespace Emberglide.Dragon
             _thrustAcceleration += acceleration;
         }
 
+        /// <summary>
+        /// Is there ground within reach. Tolerant by design -- this is the question the state
+        /// machine asks, not a height measurement. Use <see cref="GroundNormal"/> for the
+        /// surface angle and ProbeSurface for the height.
+        ///
+        /// The cast starts TWO radii up, not one. Unity's SphereCast reports nothing at all
+        /// when the sphere overlaps a collider at its start, and at one radius the sphere's
+        /// underside sat 0.06m above the feet -- fine while the dragon hovered, fatal once it
+        /// actually rested on the ground, because on any slope the terrain rising up-slope
+        /// clipped the sphere. Measured on a 27 degree slope: raycast hit at 0.600, sphere at
+        /// radius 0.54 returned FALSE, and the same cast at radius 0.40 hit cleanly. The dragon
+        /// then read as airborne every step, flipped to Glide, fought back to Ground, and
+        /// jerked on the spot without moving.
+        ///
+        /// Starting higher and reaching further keeps the reach below the feet identical:
+        /// it was radius - 1.6*radius = -0.6*radius, and it is now 2*radius - 2.6*radius.
+        /// </summary>
         public bool IsGrounded(out RaycastHit hit)
         {
             float radius = _stage != null ? _stage.ColliderRadius : 0.6f;
-            float probe = radius * DragonFlightConstants.GroundProbeRadii;
-            Vector3 origin = transform.position + (Vector3.up * radius);
+            Vector3 origin = transform.position + (Vector3.up * radius * 2f);
+            float probe = radius * (DragonFlightConstants.GroundProbeRadii + 1f);
             return Physics.SphereCast(origin, radius * 0.9f, Vector3.down, out hit, probe, _groundMask,
                 QueryTriggerInteraction.Ignore);
         }

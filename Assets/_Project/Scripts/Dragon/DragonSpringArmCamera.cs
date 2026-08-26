@@ -42,6 +42,12 @@ namespace Emberglide.Dragon
         [SerializeField] private LayerMask _collisionMask = ~0;
         [SerializeField] private float _collisionProbeRadius = 0.4f;
 
+        /// <summary>Elevation increment tried when the boom is blocked, in degrees.</summary>
+        private const float kLiftStepDegrees = 6f;
+
+        /// <summary>How far up the orbit may climb before it gives up and shortens instead.</summary>
+        private const float kMaxLiftDegrees = 80f;
+
         private Camera _camera;
         private Vector3 _smoothedPosition;
 
@@ -174,10 +180,25 @@ namespace Emberglide.Dragon
             return pivot + (direction * length);
         }
 
+        /// <summary>
+        /// Keeps the camera out of the scenery while keeping the boom LENGTH constant.
+        ///
+        /// The old version shortened the boom whenever anything was in the way, which on a
+        /// hillside meant the camera lunged in and out as the player swept the orbit --
+        /// measured on a 27 degree slope, one 360 degree sweep ran the distance from 6.36m down
+        /// to 2.42m and back. Distance changing with bearing is exactly what makes an orbit
+        /// feel wrong.
+        ///
+        /// Climbing the orbit clears the same obstruction without touching the length, which is
+        /// also what a camera operator would do. Pulling in survives only as the last resort,
+        /// for when even a near-overhead angle is blocked and the alternative is a camera
+        /// inside the hill.
+        /// </summary>
         private Vector3 ResolveCollision(Vector3 pivot, Vector3 desired)
         {
             Vector3 direction = desired - pivot;
             float distance = direction.magnitude;
+
             if (distance < 0.01f)
             {
                 return desired;
@@ -185,6 +206,32 @@ namespace Emberglide.Dragon
 
             direction /= distance;
 
+            if (!IsBlocked(pivot, direction, distance))
+            {
+                return desired;
+            }
+
+            // Same length, progressively higher elevation.
+            Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+
+            if (flat.sqrMagnitude > 0.0001f)
+            {
+                flat.Normalize();
+                float elevation = Mathf.Asin(Mathf.Clamp(direction.y, -1f, 1f)) * Mathf.Rad2Deg;
+
+                for (float lifted = elevation + kLiftStepDegrees; lifted <= kMaxLiftDegrees; lifted += kLiftStepDegrees)
+                {
+                    float rad = lifted * Mathf.Deg2Rad;
+                    Vector3 candidate = (flat * Mathf.Cos(rad)) + (Vector3.up * Mathf.Sin(rad));
+
+                    if (!IsBlocked(pivot, candidate, distance))
+                    {
+                        return pivot + (candidate * distance);
+                    }
+                }
+            }
+
+            // Boxed in on every angle: shorten, because the camera has to be somewhere.
             if (Physics.SphereCast(pivot, _collisionProbeRadius, direction, out RaycastHit hit, distance,
                     _collisionMask, QueryTriggerInteraction.Ignore))
             {
@@ -192,6 +239,12 @@ namespace Emberglide.Dragon
             }
 
             return desired;
+        }
+
+        private bool IsBlocked(Vector3 pivot, Vector3 direction, float distance)
+        {
+            return Physics.SphereCast(pivot, _collisionProbeRadius, direction, out _, distance,
+                _collisionMask, QueryTriggerInteraction.Ignore);
         }
 
         private void UpdateFieldOfView(float deltaTime)

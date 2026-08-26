@@ -124,12 +124,18 @@ namespace Emberglide.Dragon.States
         /// </summary>
         private float BlockedBySlope(Vector3 heading, float speed)
         {
-            if (speed <= 0.01f || !Motor.IsGrounded(out RaycastHit hit))
+            if (speed <= 0.01f || !Motor.IsGrounded(out _))
             {
                 return speed;
             }
 
-            if (Vector3.Angle(hit.normal, Vector3.up) <= kSlopeLimitDegrees)
+            // Motor.GroundNormal, not the sphere cast's normal. The sphere touches up-slope of
+            // the dragon, so its normal reads steeper than the ground actually underfoot --
+            // near the limit that intermittently zeroed movement and read as jerking on the
+            // spot rather than as a slope being refused.
+            Vector3 normal = Motor.GroundNormal;
+
+            if (Vector3.Angle(normal, Vector3.up) <= kSlopeLimitDegrees)
             {
                 return speed;
             }
@@ -138,7 +144,7 @@ namespace Emberglide.Dragon.States
             // blocking both directions would pin the dragon to whatever slope it slid onto.
             // A surface normal tilts toward the downhill side, so its horizontal component
             // is the downhill bearing.
-            Vector3 downhill = Vector3.ProjectOnPlane(hit.normal, Vector3.up);
+            Vector3 downhill = Vector3.ProjectOnPlane(normal, Vector3.up);
             return Vector3.Dot(heading, downhill) > 0f ? speed : 0f;
         }
 

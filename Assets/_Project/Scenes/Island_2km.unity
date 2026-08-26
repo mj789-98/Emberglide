@@ -815799,7 +815799,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Emberglide.Core::Emberglide.Core.PerformanceHud
   _visible: 1
-  _warmupSeconds: 3
+  _warmupSeconds: 2
 --- !u!114 &1522286864
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1165771,6 +1165771,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2203900070900958697}
   - component: {fileID: 2203900070893965919}
+  - component: {fileID: 2203900070901293444}
   m_Layer: 8
   m_Name: DragonRig
   m_TagString: Untagged
@@ -1165778,6 +1165779,18 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &2203900070901293444
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2203900070901293443}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4cee8064fd73e1641b8226ed07dca25d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Emberglide.Dragon::Emberglide.Dragon.DragonAnimationEvents
 --- !u!1 &2203900070901297803
 GameObject:
   m_ObjectHideFlags: 0

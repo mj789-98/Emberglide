@@ -132,6 +132,14 @@ namespace Emberglide.EditorTools
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
 
+            // The pack's clips carry AnimationEvents aimed at components stripped above. Unity
+            // resolves those against the Animator's OWN GameObject, so the receiver has to live
+            // here on the rig rather than up on the Dragon root with the rest of our scripts.
+            if (rig.GetComponent<DragonAnimationEvents>() == null)
+            {
+                rig.AddComponent<DragonAnimationEvents>();
+            }
+
             var driver = controller.GetComponent<DragonAnimation>();
             if (driver == null)
             {

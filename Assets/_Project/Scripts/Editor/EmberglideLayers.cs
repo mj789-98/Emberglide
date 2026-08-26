@@ -13,15 +13,39 @@ namespace Emberglide.EditorTools
         public const string DragonLayerName = "Dragon";
         public const string ThermalLayerName = "Thermal";
 
+        // Scenery gets its own layers so the camera can give it per-layer draw distances
+        // (SceneryCulling). Split by whether a prop carries the island's silhouette.
+        public const string SceneryLayerName = "Scenery";
+        public const string SceneryDetailLayerName = "SceneryDetail";
+
         [MenuItem("Emberglide/Phase 1/Ensure Layers", priority = 5)]
         public static void EnsureAll()
         {
             EnsureLayer(DragonLayerName);
             EnsureLayer(ThermalLayerName);
+            EnsureLayer(SceneryLayerName);
+            EnsureLayer(SceneryDetailLayerName);
         }
 
         public static int DragonLayer => LayerMask.NameToLayer(DragonLayerName);
         public static int ThermalLayer => LayerMask.NameToLayer(ThermalLayerName);
+        public static int SceneryLayer => LayerMask.NameToLayer(SceneryLayerName);
+        public static int SceneryDetailLayer => LayerMask.NameToLayer(SceneryDetailLayerName);
+
+        /// <summary>
+        /// A prop taller than this carries the island's treeline and gets the long draw
+        /// distance; anything shorter is ground clutter.
+        ///
+        /// Measured on the PREFABS at authored scale, which matters: instances carry a random
+        /// 0.85-1.3 scale, and measuring those put the split at 6m and dropped the 5.5m dead
+        /// fruit tree in with the rocks -- so dead fruit trees would have vanished at 300m
+        /// while the live ones beside them stayed to 1800m.
+        ///
+        /// At authored scale the set has a clean gap: tallest clutter is the 3.6m dead shrub,
+        /// shortest tree is the 5.5m dead fruit tree. 4.5 sits in the middle of it, so nothing
+        /// is near the boundary and a rescale would have to be drastic to reclassify anything.
+        /// </summary>
+        public const float SceneryHeightSplit = 4.5f;
 
         /// <summary>Everything the world is made of — used for ground probes and camera collision.</summary>
         public static LayerMask WorldMask

@@ -377,7 +377,7 @@ namespace Emberglide.EditorTools
                 go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
                 go.transform.localScale = Vector3.one * Random.Range(0.85f, 1.3f);
                 go.name = prefab.name;
-                ConfigureProp(go);
+                ConfigureProp(go, prefab);
                 Undo.RegisterCreatedObjectUndo(go, "Plant Vegetation");
 
                 // Keep spacing honest against props planted earlier in this same pass.
@@ -392,7 +392,7 @@ namespace Emberglide.EditorTools
         /// planted by hand arrived casting realtime shadows and with no static flags at all.
         /// Measured before the fix: 10,481 props, 10,481 of them shadow casters, 0 static.
         /// </summary>
-        private static void ConfigureProp(GameObject instance)
+        private static void ConfigureProp(GameObject instance, GameObject prefab)
         {
             foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
             {
@@ -409,6 +409,65 @@ namespace Emberglide.EditorTools
             // the better one for many copies of a few meshes.
             GameObjectUtility.SetStaticEditorFlags(instance,
                 StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+
+            AssignSceneryLayer(instance, prefab);
+        }
+
+        /// <summary>
+        /// Puts a prop on the layer matching its size, which is what gives it a draw distance
+        /// (SceneryCulling on the camera). Without this a prop sits on Default and renders at
+        /// any range, however small on screen.
+        /// </summary>
+        private static void AssignSceneryLayer(GameObject instance, GameObject prefab)
+        {
+            // Measured on the PREFAB, not on the instance. Instances carry a random 0.85-1.3
+            // scale, so measuring one puts a small-rolled fruit tree on the clutter layer and
+            // a large-rolled one on the scenery layer -- the same tree type culling at 300m
+            // and 1800m depending on its roll, which reads as random gaps in an orchard.
+            int layer = MeasureHeight(prefab) >= EmberglideLayers.SceneryHeightSplit
+                ? EmberglideLayers.SceneryLayer
+                : EmberglideLayers.SceneryDetailLayer;
+
+            if (layer < 0)
+            {
+                // Layers not created yet -- leave the prop on Default rather than on layer 0
+                // by accident, and say so once rather than per prop.
+                Debug.LogWarning("Scenery layers missing; run Emberglide/Phase 1/Ensure Layers. "
+                                 + "Props will render at any distance until then.");
+                return;
+            }
+
+            SetLayerRecursive(instance, layer);
+        }
+
+        /// <summary>Height of a prop at its authored scale, across every renderer it owns.</summary>
+        private static float MeasureHeight(GameObject source)
+        {
+            Renderer[] renderers = source.GetComponentsInChildren<Renderer>(true);
+
+            if (renderers.Length == 0)
+            {
+                return 0f;
+            }
+
+            Bounds bounds = renderers[0].bounds;
+
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+
+            return bounds.size.y;
+        }
+
+        private static void SetLayerRecursive(GameObject go, int layer)
+        {
+            go.layer = layer;
+
+            foreach (Transform child in go.transform)
+            {
+                SetLayerRecursive(child.gameObject, layer);
+            }
         }
 
         /// <summary>

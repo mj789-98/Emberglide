@@ -74,7 +74,8 @@ namespace Emberglide.EditorTools
         // cut line is layers 3, 4 and 5 (the variation layers), not the structural ones.
         //
         // Sourced from Cartoon_Texture_Pack -- 2048x2048 basecolor and normal per set, already
-        // imported with the normals flagged as normal maps and the basecolors as sRGB.
+        // imported with the normals flagged as normal maps and the basecolors as sRGB. The one
+        // exception is the cliff, which comes from Free Island Collection; see layer 6.
         //
         // The palette is still a seabed-to-summit progression, now with variation inside the
         // middle of it:
@@ -166,22 +167,25 @@ namespace Emberglide.EditorTools
 
             // 6 Cliff faces below the treeline.
             //
-            //   Tiled at 12, NOT at the 40 the previous palette used. That 40 was correct for
-            //   the texture it was written for -- a fine strata rock, where a long repeat is
-            //   what stretches the banding into geology. This one is a cartoon cobble with
-            //   rocks drawn into it at a fixed size, so the repeat length sets how big those
-            //   rocks read in world space. At 40 they came out roughly 10 m across, which from
-            //   a dragon's altitude looks less like a cliff than like paving. 12 puts them
-            //   near 3 m, which is boulder-sized and reads as rock from both distances.
+            //   The one layer NOT from the cartoon pack. That pack's cliff is a drawn cobble:
+            //   rocks painted into the texture at a fixed size, so the tile length sets how big
+            //   they read in world space and there is no setting that is right at both a
+            //   dragon's altitude and on approach. At 40 they were 10 m slabs and the cliffs
+            //   looked paved; at 12 they were boulder-sized but the repeat showed.
+            //
+            //   Cliff_2 is a photographic strata rock, which does not have that problem -- a
+            //   long tile stretches the banding into geology instead of enlarging drawn
+            //   objects. 150 is the Free Island Collection demo's own value for it, kept
+            //   because that demo is the look this was picked off.
             //
             //   Rule of thumb for anything swapped in here later: tile a DRAWN texture to the
-            //   size of the things drawn in it, and tile a NOISE texture to taste.
+            //   size of the things drawn in it; tile a PHOTOGRAPHIC one long.
             new LayerSource
             {
                 Name = "Layer_Island_Cliff",
-                Diffuse = $"{kCartoon}/ROCKS/ROCKS_Cliff/Textures/Rocks_Cliff_A_Basecolor_A.png",
-                Normal = $"{kCartoon}/ROCKS/ROCKS_Cliff/Textures/Rocks_Cliff_A_Normal.png",
-                Tile = new Vector2(12f, 12f)
+                Diffuse = $"{kIslandTextures}/Cliff_2/Cliff_2_Diffuse.tif",
+                Normal = $"{kIslandTextures}/Cliff_2/Cliff_2_Normal.png",
+                Tile = new Vector2(150f, 150f)
             },
 
             // 7 Summit rock. The darker volcanic set takes over from the cliff layer above the
@@ -306,6 +310,32 @@ namespace Emberglide.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"Emberglide: Unity Terrain island built — {kSize}m, {trees} trees, " +
                       $"{layers.Length} layers, grass detail on. Sculpt with the terrain tools from here.");
+        }
+
+        /// <summary>
+        /// Finds the island's own terrain, and refuses to return anything else.
+        ///
+        /// This used to be a bare FindFirstObjectByType&lt;Terrain&gt;(), which means "whatever
+        /// terrain happens to be in the scene that is open right now". Open one of the asset
+        /// packs' demo scenes to look at a texture, run this by habit, and it repaints THEIR
+        /// terrain -- silently, because a terrain is a terrain. Matching on the terrain data
+        /// asset makes the wrong target impossible rather than unlikely.
+        /// </summary>
+        private static Terrain FindIslandTerrain()
+        {
+            string wanted = $"{kAssetFolder}/Island_TerrainData.asset";
+
+            foreach (Terrain t in Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None))
+            {
+                if (t.terrainData != null && AssetDatabase.GetAssetPath(t.terrainData) == wanted)
+                {
+                    return t;
+                }
+            }
+
+            Debug.LogWarning($"The island terrain ({wanted}) is not in any open scene, so nothing " +
+                             "was touched. Open Island_2km and run this again.");
+            return null;
         }
 
         /// <summary>
@@ -494,10 +524,9 @@ namespace Emberglide.EditorTools
         [MenuItem("Emberglide/Phase 2/Repaint Ground Textures", priority = 64)]
         public static void RepaintGround()
         {
-            var terrain = Object.FindFirstObjectByType<Terrain>();
-            if (terrain == null || terrain.terrainData == null)
+            Terrain terrain = FindIslandTerrain();
+            if (terrain == null)
             {
-                Debug.LogWarning("No Terrain in the scene; nothing to repaint.");
                 return;
             }
 

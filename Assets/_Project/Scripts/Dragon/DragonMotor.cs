@@ -150,6 +150,39 @@ namespace Emberglide.Dragon
         }
 
         /// <summary>
+        /// Surface height and normal DIRECTLY under the dragon.
+        ///
+        /// A ray, not a sphere, and that distinction cost a long hunt. IsGrounded sphere-casts,
+        /// which is right for "is there ground near me" but wrong for "how high is the ground":
+        /// a SphereCast reports where the SPHERE first touches, and on a slope that contact
+        /// sits up-slope of the dragon. Measured on a 29 degree slope, the sphere reported the
+        /// surface 0.15m higher than a ray straight down did, and the dragon's true height
+        /// error was 0.618m against a correction limit of one radius, 0.6 -- so the snap
+        /// declared it a ledge, handed back to gravity, and the dragon hovered half a metre up
+        /// bouncing between the two. That was the shake, and gravity sliding it downhill while
+        /// the player held uphill was why it could not climb.
+        ///
+        /// Cast from a radius above the feet so the ray starts outside the terrain, and reach
+        /// three radii so a step down is still found.
+        /// </summary>
+        private bool ProbeSurface(float radius, out Vector3 point, out Vector3 normal)
+        {
+            Vector3 origin = transform.position + (Vector3.up * radius);
+
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, radius * 3f, _groundMask,
+                    QueryTriggerInteraction.Ignore))
+            {
+                point = hit.point;
+                normal = hit.normal;
+                return true;
+            }
+
+            point = transform.position;
+            normal = Vector3.up;
+            return false;
+        }
+
+        /// <summary>
         /// Moves the dragon along the ground, and holds it ON the ground rather than letting
         /// the collision solver sort it out.
         ///
@@ -169,9 +202,9 @@ namespace Emberglide.Dragon
             Vector3 horizontal = new Vector3(_groundVelocity.x, 0f, _groundVelocity.z);
             float radius = _stage != null ? _stage.ColliderRadius : 0.6f;
 
-            if (IsGrounded(out RaycastHit ground))
+            if (ProbeSurface(radius, out Vector3 surfacePoint, out Vector3 surfaceNormal))
             {
-                _groundNormal = ground.normal;
+                _groundNormal = surfaceNormal;
 
                 // Along the surface, never into it. Without the projection, walking downhill
                 // drives the dragon into the slope and walking uphill lifts it off.
@@ -181,35 +214,18 @@ namespace Emberglide.Dragon
                 // 2.5 m/s walked at 2.17. That makes WalkSpeed mean different things on
                 // different ground, and it desyncs DragonAnimation, which scales the walk clip
                 // by Speed -- the feet would slide on every slope.
-                Vector3 along = Vector3.ProjectOnPlane(horizontal, ground.normal);
+                Vector3 along = Vector3.ProjectOnPlane(horizontal, surfaceNormal);
 
                 if (along.sqrMagnitude > 0.000001f)
                 {
                     along = along.normalized * horizontal.magnitude;
                 }
 
-                // Height error, measured against the surface PLANE rather than the contact
-                // point. hit.point from a SphereCast is where the sphere first touches, which
-                // on a slope is up-slope of the dragon and therefore higher than the ground
-                // actually beneath it. Using it directly reads as "I am below the ground" on
-                // every slope and fires the correction upward -- measured, that launched the
-                // dragon off the hillside at 16 m/s.
-                //
-                // Dropping a ray from the dragon onto the plane through hit.point gives the
-                // real distance to the surface under it.
-                float nUp = Mathf.Max(ground.normal.y, 0.1f);
-                float above = Vector3.Dot(transform.position - ground.point, ground.normal) / nUp;
-
-                // Only correct small errors. Anything larger is a ledge, and a ledge should be
-                // a fall -- snapping it would teleport the dragon down a cliff face.
-                if (Mathf.Abs(above) <= radius)
-                {
-                    along.y += Mathf.Clamp(-above / Mathf.Max(dt, 0.0001f), -kMaxSnapSpeed, kMaxSnapSpeed);
-                }
-                else
-                {
-                    along.y = _rigidbody.linearVelocity.y - (DragonFlightConstants.Gravity * dt);
-                }
+                // Straight to the surface height under the dragon. ProbeSurface returns the
+                // point directly beneath, so this is a plain difference -- no plane projection
+                // and no correction limit to trip over.
+                float error = surfacePoint.y - transform.position.y;
+                along.y += Mathf.Clamp(error / Mathf.Max(dt, 0.0001f), -kMaxSnapSpeed, kMaxSnapSpeed);
 
                 _rigidbody.linearVelocity = along;
             }
@@ -221,11 +237,26 @@ namespace Emberglide.Dragon
                 _groundNormal = Vector3.up;
             }
 
-            // Heading first, then lie the body down onto the surface. Slerped rather than
-            // snapped, because the normal jumps at terrain triangle edges and applying it raw
-            // makes the dragon twitch as it walks across them.
-            Quaternion heading = Quaternion.Euler(0f, _yawDegrees, 0f);
-            Quaternion onSurface = Quaternion.FromToRotation(Vector3.up, _groundNormal) * heading;
+            // Heading laid onto the surface, NOT the surface tilt applied on top of a heading.
+            //
+            // FromToRotation(up, normal) * Euler(0, yaw, 0) was the obvious composition and is
+            // wrong: it rotates the already-yawed body about Cross(up, normal), which swings
+            // the forward vector off the bearing that was asked for. The dragon then walks on
+            // one heading while pointing at another, and reading its transform back to steer
+            // by compounds the error every step -- commanded straight uphill, it wandered
+            // across the slope and drifted down.
+            //
+            // Projecting the desired forward onto the surface keeps the bearing exact and lets
+            // the normal supply only the tilt.
+            Vector3 desiredForward = Quaternion.Euler(0f, _yawDegrees, 0f) * Vector3.forward;
+            Vector3 forwardOnSurface = Vector3.ProjectOnPlane(desiredForward, _groundNormal);
+
+            if (forwardOnSurface.sqrMagnitude < 0.000001f)
+            {
+                forwardOnSurface = desiredForward;
+            }
+
+            Quaternion onSurface = Quaternion.LookRotation(forwardOnSurface.normalized, _groundNormal);
             _groundOrientation = _groundOrientation == default
                 ? onSurface
                 : Quaternion.Slerp(_groundOrientation, onSurface, 1f - Mathf.Exp(-kGroundAlignRate * dt));

@@ -135,27 +135,43 @@ namespace Emberglide.Dragon
 
             pivot = target.position + (Vector3.up * (boom * _boomHeightRatio * 0.5f));
 
-            // Behind along the dragon's forward axis, lifted by a fraction of the boom.
-            // Using world-up rather than the dragon's up keeps the horizon stable through
-            // hard banks, which is the difference between readable flight and nausea.
-            Vector3 behind = -target.forward * boom;
-            Vector3 lift = Vector3.up * (boom * _boomHeightRatio);
-            Vector3 boomVector = behind + lift;
+            // Heading FLATTENED into the horizontal plane. Using target.forward raw ties the
+            // boom to the dragon's pitch and roll, and since the dragon now lies down onto
+            // slopes, standing on a hillside tilted the whole orbit with it -- free look then
+            // traced a canted, wobbling arc instead of a circle. Flattening also keeps the
+            // horizon steady through hard banks and dives, which is what the previous comment
+            // here intended but did not achieve.
+            Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
 
-            if (Mathf.Abs(_lookYaw) > 0.01f || Mathf.Abs(_lookPitch) > 0.01f)
+            if (flatForward.sqrMagnitude < 0.0001f)
             {
-                // Pitch about the boom's own horizontal axis, then yaw about world up, so the
-                // orbit stays level with the horizon no matter how hard the dragon is banking.
-                Vector3 pitchAxis = Vector3.Cross(Vector3.up, boomVector);
-                if (pitchAxis.sqrMagnitude > 0.0001f)
-                {
-                    boomVector = Quaternion.AngleAxis(_lookPitch, pitchAxis.normalized) * boomVector;
-                }
+                // Nose straight up or straight down: forward has no horizontal part left, so
+                // fall back to the belly direction, which does.
+                flatForward = Vector3.ProjectOnPlane(-target.up, Vector3.up);
 
-                boomVector = Quaternion.AngleAxis(_lookYaw, Vector3.up) * boomVector;
+                if (flatForward.sqrMagnitude < 0.0001f)
+                {
+                    flatForward = Vector3.forward;
+                }
             }
 
-            return pivot + boomVector;
+            flatForward.Normalize();
+
+            // Built as a true spherical orbit: an elevation above the horizon and a yaw about
+            // world up. Yaw alone now sweeps an exact horizontal circle, and pitch alone sweeps
+            // a clean vertical arc, which is what "orbit" is supposed to mean.
+            float baseElevation = Mathf.Atan2(_boomHeightRatio, 1f) * Mathf.Rad2Deg;
+            float elevation = Mathf.Clamp(baseElevation + _lookPitch, -85f, 85f);
+            float elevationRad = elevation * Mathf.Deg2Rad;
+
+            Vector3 direction = (-flatForward * Mathf.Cos(elevationRad)) + (Vector3.up * Mathf.Sin(elevationRad));
+            direction = Quaternion.AngleAxis(_lookYaw, Vector3.up) * direction;
+
+            // Length preserved against the old behind+lift vector, so the framing does not
+            // change with this fix.
+            float length = boom * Mathf.Sqrt(1f + (_boomHeightRatio * _boomHeightRatio));
+
+            return pivot + (direction * length);
         }
 
         private Vector3 ResolveCollision(Vector3 pivot, Vector3 desired)

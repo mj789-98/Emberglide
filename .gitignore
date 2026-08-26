@@ -121,3 +121,8 @@ InitTestScene*.unity*
 /Assets/[Ss]creenshots.meta
 /Assets/_[Rr]ecovery/
 /Assets/_[Rr]ecovery.meta
+
+# Local terrain snapshots taken before a regenerate. Safety net for hand painting;
+# the real history is in git, so these do not belong in it.
+Assets/_Project/Art/Environment/IslandTerrain/Backups/
+Assets/_Project/Art/Environment/IslandTerrain/Backups.meta

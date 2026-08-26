@@ -7,8 +7,8 @@ TerrainLayer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Layer_Island_Grass
-  m_DiffuseTexture: {fileID: 2800000, guid: 75ec9d666a8e3c8468361ddb5475adcc, type: 3}
-  m_NormalMapTexture: {fileID: 2800000, guid: e04faaa5f8d161d4491cd590cee62de9, type: 3}
+  m_DiffuseTexture: {fileID: 2800000, guid: 819311b7a66a8f740b104cf9f9ffadf5, type: 3}
+  m_NormalMapTexture: {fileID: 2800000, guid: 8b6ec8cd3adbc7a45a52309309dff911, type: 3}
   m_MaskMapTexture: {fileID: 0}
   m_TileSize: {x: 9, y: 9}
   m_TileOffset: {x: 0, y: 0}

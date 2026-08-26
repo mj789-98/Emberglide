@@ -60,14 +60,26 @@ namespace Emberglide.EditorTools
         // most of why the ground read as flat no matter how the splat weights were tuned --
         // there was no detail underneath to reveal.
         //
-        // FOUR LAYERS, AND NOT ONE MORE.
+        // EIGHT LAYERS, IN TWO PASSES.
         //
-        // Unity Terrain fits four layers per shader pass. A fifth splits rendering into a base
-        // pass plus a TerrainLit *Add* pass that blends One/One with ZWrite off, adding a second
-        // lighting result on top of the first. Staying at four also halves the terrain's draw
-        // cost, which the GDD 4 budget wants.
+        // Unity Terrain fits four layers per shader pass. Five or more splits rendering into a
+        // base pass plus a TerrainLit *Add* pass, so eight layers costs two passes -- roughly
+        // double the terrain's shading work. That was the reason this palette sat at four.
         //
-        // The palette is a shoreline-to-summit progression: sand, grass, mossy rock, cliff.
+        // Traded deliberately for variety. Four layers over a 2.8 km island means every slope
+        // at a given altitude and steepness reads identically, and no amount of splat tuning
+        // fixes that -- there is nothing else to blend TO. Eight buys a regional grass split,
+        // meadow, dirt, and a separate summit rock, which is what makes the ground read as
+        // country rather than as a gradient. Revisit if the mobile frame budget bites; the
+        // cut line is layers 3, 4 and 5 (the variation layers), not the structural ones.
+        //
+        // Sourced from Cartoon_Texture_Pack -- 2048x2048 basecolor and normal per set, already
+        // imported with the normals flagged as normal maps and the basecolors as sRGB.
+        //
+        // The palette is still a seabed-to-summit progression, now with variation inside the
+        // middle of it:
+        //   0 sand     1 grass   2 grass (olive tint)   3 meadow
+        //   4 meadow (lush tint)     5 dirt   6 cliff   7 summit rock
         private struct LayerSource
         {
             public string Name;
@@ -80,15 +92,23 @@ namespace Emberglide.EditorTools
         private const string kIslandTextures =
             "Assets/Free Island Collection/Environment/Terrain/Textures";
         private const string kIslandGrass = "Assets/Free Island Collection/Environment/Grass";
+        private const string kCartoon = "Assets/Cartoon_Texture_Pack";
 
         private static readonly LayerSource[] kLayerSources =
         {
-            // 0 Beach and seabed.
+            // 0 Sand. Beach, waterline and seabed all at once, and the fallback when no rule
+            //   claims a cell -- an unclaimed cell is always somewhere out in the water.
+            //
+            //   The pack ships a separate SAND_Underwater set and it had its own layer here
+            //   for one iteration. Measured, its basecolor averages rgb(226,191,133) against
+            //   the beach's rgb(226,191,133) -- the same tone, differing only in the shell and
+            //   ripple detail. Under an opaque ocean plane, at 0.1% of land area, that bought
+            //   nothing and cost a slot out of eight. Spent on the basin instead.
             new LayerSource
             {
                 Name = "Layer_Island_Sand",
-                Diffuse = $"{kIslandTextures}/Sand/Sand_Diffuse.tif",
-                Normal = $"{kIslandTextures}/Sand/Sand_Normal.png",
+                Diffuse = $"{kCartoon}/SAND/SAND_Beach/Textures/Sand_Beach_Base_Basecolor.png",
+                Normal = $"{kCartoon}/SAND/SAND_Beach/Textures/Sand_Beach_Base_Normal.png",
                 Tile = new Vector2(12f, 12f)
             },
 
@@ -96,38 +116,83 @@ namespace Emberglide.EditorTools
             new LayerSource
             {
                 Name = "Layer_Island_Grass",
-                Diffuse = $"{kIslandTextures}/Grass_1/Grass_1_Diffuse.tif",
-                Normal = $"{kIslandTextures}/Grass_1/Grass_1_Normal.png",
+                Diffuse = $"{kCartoon}/GRASS/GRASS_Dense/GRASS_Dense_Tint_01/Textures/Grass_Dense_Tint_01_Base_Basecolor_A.png",
+                Normal = $"{kCartoon}/GRASS/GRASS_Dense/GRASS_Dense_Tint_01/Textures/Grass_Dense_Tint_01_Base_Normal.png",
                 Tile = new Vector2(9f, 9f)
             },
 
-            // 2 The transition. Mossy rock is what stops grass meeting cliff at a hard line,
-            //   and it is a third of why the source island reads as having geology at all.
+            // 2 The same grass in the pack's second tint -- an olive against the first's green
+            //   (hue 75 against 115, measured). Split off by the broad ~450m noise field, so it
+            //   reads as two climates meeting along one soft seam rather than as speckle.
             new LayerSource
             {
-                Name = "Layer_Island_MossyRock",
-                Diffuse = $"{kIslandTextures}/Mossy_Rock/Mossy_Rock_Diffuse.tif",
-                Normal = $"{kIslandTextures}/Mossy_Rock/Mossy_Rock_Normal.png",
+                Name = "Layer_Island_GrassDry",
+                Diffuse = $"{kCartoon}/GRASS/GRASS_Dense/GRASS_Dense_Tint_02/Textures/Grass_Dense_Tint_02_Base_Basecolor_A.png",
+                Normal = $"{kCartoon}/GRASS/GRASS_Dense/GRASS_Dense_Tint_02/Textures/Grass_Dense_Tint_02_Base_Normal.png",
+                Tile = new Vector2(10f, 10f)
+            },
+
+            // 3 Flowering meadow for the dry climate, and
+            // 4 the lusher tint for the green one. Both confined to flat low ground so they
+            //   read as clearings in the basin rather than as a wash over every valley floor.
+            //   Keyed to the SAME field that splits the grass, so a clearing always matches the
+            //   country around it instead of cutting across the seam.
+            new LayerSource
+            {
+                Name = "Layer_Island_Meadow",
+                Diffuse = $"{kCartoon}/GRASS/GRASS_Flower/GRASS_Flower_Tint_01/Texture/Grass_Flower_Tint_01_Base_Basecolor.png",
+                Normal = $"{kCartoon}/GRASS/GRASS_Flower/GRASS_Flower_Tint_01/Texture/Grass_Flower_Tint_01_Base_Normal.png",
+                Tile = new Vector2(8f, 8f)
+            },
+
+            new LayerSource
+            {
+                Name = "Layer_Island_MeadowLush",
+                Diffuse = $"{kCartoon}/GRASS/GRASS_Flower/GRASS_Flower_Tint_02/Texture/Grass_Flower_Tint_02_Base_Basecolor.png",
+                Normal = $"{kCartoon}/GRASS/GRASS_Flower/GRASS_Flower_Tint_02/Texture/Grass_Flower_Tint_02_Base_Normal.png",
+                Tile = new Vector2(8f, 8f)
+            },
+
+            // 5 Dirt. Takes over the transition role the mossy rock layer used to hold: it is
+            //   what stops grass meeting cliff along a hard line, wrapping every cliff foot
+            //   and climbing the shoulders.
+            new LayerSource
+            {
+                Name = "Layer_Island_Dirt",
+                Diffuse = $"{kCartoon}/DIRT/Dirt_Path/Textures/Dirt_Path_Basecolor.png",
+                Normal = $"{kCartoon}/DIRT/Dirt_Path/Textures/Dirt_Path_Normal.png",
                 Tile = new Vector2(11f, 11f)
             },
 
-            // 3 Cliff faces and summits.
+            // 6 Cliff faces below the treeline.
             //
-            //   The reference island tiles its cliff at 150 against everything else's 5, and
-            //   that produces the strata banding its screenshots are sold on. Tried here and
-            //   it did not transfer: the banding is a top-down projection stretching over
-            //   near-vertical faces, and this landform is domes rather than walls, so 150 m
-            //   across a 600 m dome is under five repeats and reads as a smear. 40 keeps the
-            //   repeat invisible at altitude while still resolving rock up close.
+            //   Tiled at 12, NOT at the 40 the previous palette used. That 40 was correct for
+            //   the texture it was written for -- a fine strata rock, where a long repeat is
+            //   what stretches the banding into geology. This one is a cartoon cobble with
+            //   rocks drawn into it at a fixed size, so the repeat length sets how big those
+            //   rocks read in world space. At 40 they came out roughly 10 m across, which from
+            //   a dragon's altitude looks less like a cliff than like paving. 12 puts them
+            //   near 3 m, which is boulder-sized and reads as rock from both distances.
             //
-            //   Revisit if the landform ever grows real cliff faces -- the trick is good, the
-            //   geometry underneath it is what is missing.
+            //   Rule of thumb for anything swapped in here later: tile a DRAWN texture to the
+            //   size of the things drawn in it, and tile a NOISE texture to taste.
             new LayerSource
             {
                 Name = "Layer_Island_Cliff",
-                Diffuse = $"{kIslandTextures}/Cliff_1/Cliff_1_Diffuse.tif",
-                Normal = $"{kIslandTextures}/Cliff_1/Cliff_1_Normal.png",
-                Tile = new Vector2(40f, 40f)
+                Diffuse = $"{kCartoon}/ROCKS/ROCKS_Cliff/Textures/Rocks_Cliff_A_Basecolor_A.png",
+                Normal = $"{kCartoon}/ROCKS/ROCKS_Cliff/Textures/Rocks_Cliff_A_Normal.png",
+                Tile = new Vector2(12f, 12f)
+            },
+
+            // 7 Summit rock. The darker volcanic set takes over from the cliff layer above the
+            //   treeline, so the peaks and the caldera rim read as a different geology from
+            //   the crags below them rather than as more of the same grey.
+            new LayerSource
+            {
+                Name = "Layer_Island_Summit",
+                Diffuse = $"{kCartoon}/ROCKS/ROCKS_Volcanic/Textures/Rock_Volcanic_A_Basecolor.png",
+                Normal = $"{kCartoon}/ROCKS/ROCKS_Volcanic/Textures/Rock_Volcanic_A_Normal.png",
+                Tile = new Vector2(10f, 10f)
             }
         };
 
@@ -406,6 +471,17 @@ namespace Emberglide.EditorTools
                 list.Add(layer);
             }
 
+            // ApplySplatmap writes w[0]..w[7] against fixed roles, so a layer that failed to
+            // load would not just be missing -- it would slide every layer after it up one
+            // index and paint cliff rock onto the beach. Refuse rather than paint nonsense.
+            if (list.Count != kLayerSources.Length)
+            {
+                Debug.LogError($"Resolved {list.Count} of {kLayerSources.Length} ground layers. " +
+                               "The splat rules are bound to layer order, so nothing was painted. " +
+                               "Fix the missing texture paths above and run this again.");
+                return System.Array.Empty<TerrainLayer>();
+            }
+
             AssetDatabase.SaveAssets();
             return list.ToArray();
         }
@@ -503,8 +579,14 @@ namespace Emberglide.EditorTools
         }
 
         /// <summary>
-        /// Paints ground by altitude and steepness. Layer order follows kLayerNames:
-        /// 0 sand, 1 grass, 2 mossy rock, 3 cliff.
+        /// Paints ground by altitude and steepness across the eight-layer palette:
+        /// 0 sand, 1 grass, 2 grass (olive tint), 3 meadow, 4 meadow (lush tint),
+        /// 5 dirt, 6 cliff, 7 summit rock.
+        ///
+        /// Heights and slopes are sampled from the authored landform rather than from the live
+        /// terrain, exactly as the original build does -- so a cell painted here lands where
+        /// the generator put the geometry. Hand SCULPTING the terrain will drift the paint off
+        /// the shape; hand PAINTING will not, because this never reads the splatmap back.
         /// </summary>
         private static void ApplySplatmap(TerrainData data, int layerCount)
         {
@@ -540,7 +622,9 @@ namespace Emberglide.EditorTools
                     // rather than perfect contours.
                     float edge = (patch - 0.5f) * 18f;
 
-                    float beach = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(2f, 26f + edge, height));
+                    // Sand hugs the waterline and carries the whole seabed. Sea level is
+                    // world Y = 0, and this ramp is already saturated below it.
+                    float sand = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(2f, 26f + edge, height));
 
                     // Thresholds below are percentiles measured over the actual landform,
                     // not round numbers. Steepness runs p50=0.63, p90=1.81, p99=2.75.
@@ -552,40 +636,68 @@ namespace Emberglide.EditorTools
                     // are actually GENTLER than ours: 3.1% over 45 degrees against our 9.5%.
                     // So the flatness was never the landform. It was this number.
                     //
-                    // The ramp below was swept against the real landform rather than guessed.
-                    // Because SmoothStep is far more conservative than the raw percentile
-                    // suggests, a start at p75 still yielded only 7.6% cliff; these values
-                    // land it at 23.1% of land area, against 23.8% moss and 48.3% grass.
-                    // Deliberately short of the reference's rock-dominated look -- this island
-                    // carries 29k trees and GDD 7 calls for a jungle basin, not a scree slope.
-                    float cliff = Mathf.SmoothStep(0f, 1f,
+                    // Values swept against the real landform rather than guessed. Because
+                    // SmoothStep is far more conservative than the raw percentile suggests, a
+                    // start at p75 still yielded only 7.6% rock; these land it near a quarter
+                    // of land area. Deliberately short of the reference island's rock-dominated
+                    // look -- this island carries 29k trees and GDD 7 calls for a jungle basin.
+                    float rock = Mathf.SmoothStep(0f, 1f,
                         Mathf.InverseLerp(0.42f, 1.55f, steep + ((fine - 0.5f) * 0.40f)));
 
                     // Summits go bare above the treeline.
                     float alpine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(300f + edge, 420f, height));
 
-                    // Sand hugs the waterline and carries the whole seabed.
-                    float sand = beach;
-
-                    // Mossy rock is the transition, and it has to be broad or grass meets
-                    // cliff along a line. Taken from the shallow half of the slope range and
-                    // from altitude, so it wraps every cliff foot and climbs the shoulders;
-                    // the broad field then makes stony country a region rather than a ring at
-                    // one elevation.
-                    float mossSlope = Mathf.SmoothStep(0f, 1f,
-                        Mathf.InverseLerp(0.28f, 0.95f, steep + ((fine - 0.5f) * 0.30f)));
-                    float mossHeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(120f + edge, 300f, height));
-                    float moss = Mathf.Clamp01(Mathf.Max(mossSlope, mossHeight * 0.85f)
-                                               + ((broad - 0.5f) * 0.35f));
+                    // Dirt is the transition, and it has to be broad or grass meets rock along
+                    // a line -- but only that. The mossy rock this replaces was a green-grey,
+                    // so it could run from p25 of the slope range and still read as vegetated
+                    // ground; Dirt_Path is a pale tan, and at that coverage it turned the whole
+                    // dome bald and sandy. Rendered and looked at: the ramp below starts high
+                    // enough that dirt hugs cliff feet and erosion lines instead of carpeting
+                    // every shoulder, which hands the mid-slopes back to the grass.
+                    float dirtSlope = Mathf.SmoothStep(0f, 1f,
+                        Mathf.InverseLerp(0.55f, 1.35f, steep + ((fine - 0.5f) * 0.30f)));
+                    float dirtHeight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(210f + edge, 400f, height));
+                    float dirt = Mathf.Clamp01(Mathf.Max(dirtSlope, dirtHeight * 0.55f)
+                                               + ((broad - 0.5f) * 0.20f));
 
                     // Whatever the shoreline and the rock have not already claimed.
-                    float open = Mathf.Clamp01(1f - sand - cliff - (alpine * 0.75f));
+                    float open = Mathf.Clamp01(1f - sand - rock - (alpine * 0.75f));
 
-                    // 0 sand, 1 grass, 2 mossy rock, 3 cliff.
+                    // Which of the two grass tints this part of the island belongs to. Driven
+                    // by the broad field alone, so the split is regional -- one soft seam across
+                    // the island, not two greens speckled through each other.
+                    float tint = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.44f, 0.60f, broad));
+
+                    // Meadow wants flat, low, and away from the rock -- clearings in the basin.
+                    // The patch field gates it so it lands as a handful of distinct fields
+                    // rather than a wash over every valley floor.
+                    float meadow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.50f, 0.74f, patch))
+                                   * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.30f, 0.80f, steep))
+                                   * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(60f, 190f, height));
+
+                    // Grass, dirt and meadow share whatever open ground is left, in that order
+                    // of precedence: dirt first because it is a landform feature, meadow second
+                    // because it is a surface treatment on ground that is already grass.
+                    float vegetated = open * (1f - dirt);
+                    float grass = vegetated * (1f - meadow);
+
+                    // 0 sand, 1 grass, 2 grass olive, 3 meadow, 4 meadow lush,
+                    // 5 dirt, 6 cliff, 7 summit rock.
+                    float clearing = vegetated * meadow;
+
                     w[0] = sand;
-                    w[1] = open * (1f - moss);
-                    w[2] = open * moss;
-                    w[3] = cliff + (alpine * 0.75f);
+                    w[1] = grass * (1f - tint);
+                    w[2] = grass * tint;
+                    w[3] = clearing * (1f - tint);
+                    w[4] = clearing * tint;
+                    w[5] = open * dirt;
+
+                    // The rock splits by altitude: crags below the treeline stay cliff grey,
+                    // everything above it turns over to the darker volcanic set, so a peak is
+                    // not just more of the same stone as its own foot.
+                    float bare = rock + (alpine * 0.75f);
+                    w[6] = bare * (1f - alpine);
+                    w[7] = bare * alpine;
 
                     float total = 0f;
                     for (int i = 0; i < layerCount; i++)

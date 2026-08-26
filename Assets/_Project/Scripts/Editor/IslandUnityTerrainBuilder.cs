@@ -173,19 +173,28 @@ namespace Emberglide.EditorTools
             //   dragon's altitude and on approach. At 40 they were 10 m slabs and the cliffs
             //   looked paved; at 12 they were boulder-sized but the repeat showed.
             //
-            //   Cliff_2 is a photographic strata rock, which does not have that problem -- a
-            //   long tile stretches the banding into geology instead of enlarging drawn
-            //   objects. 150 is the Free Island Collection demo's own value for it, kept
-            //   because that demo is the look this was picked off.
+            //   Cliff_2 is a photographic strata rock, which does not have that problem -- the
+            //   tile length changes how coarse the grain is, not how big drawn objects are, so
+            //   there is a setting that works rather than a compromise.
             //
-            //   Rule of thumb for anything swapped in here later: tile a DRAWN texture to the
-            //   size of the things drawn in it; tile a PHOTOGRAPHIC one long.
+            //   35, NOT the 150 the Free Island Collection demo uses for this same texture.
+            //   Tried at 150 first, because that demo is the look this was picked off, and it
+            //   came out a featureless smear -- which is exactly what the old note in this file
+            //   predicted. Swept 150 / 70 / 35 / 18 against the real landform and looked at
+            //   each: 150 and 70 have no surface at all at altitude, 18 starts showing the
+            //   repeat, 35 holds grain without one.
+            //
+            //   Why the demo can afford 150 and this cannot: strata banding is carried by the
+            //   GEOMETRY under it. The demo's mountain is crags and gullies, so a stretched
+            //   texture catches on the relief; this landform is smooth domes, so the same
+            //   stretch has nothing to catch on. The remaining gap between this and the
+            //   reference is the heightmap, not the texture -- no tile value closes it.
             new LayerSource
             {
                 Name = "Layer_Island_Cliff",
                 Diffuse = $"{kIslandTextures}/Cliff_2/Cliff_2_Diffuse.tif",
                 Normal = $"{kIslandTextures}/Cliff_2/Cliff_2_Normal.png",
-                Tile = new Vector2(150f, 150f)
+                Tile = new Vector2(35f, 35f)
             },
 
             // 7 Summit rock. The darker volcanic set takes over from the cliff layer above the

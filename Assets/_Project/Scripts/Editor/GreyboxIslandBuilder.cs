@@ -396,18 +396,13 @@ namespace Emberglide.EditorTools
 
             cameraObject.AddComponent<AudioListener>();
 
-            DragonSpringArmCamera springArm = cameraObject.AddComponent<DragonSpringArmCamera>();
-            springArm.SetTarget(dragon);
-
             DragonDebugHud hud = cameraObject.AddComponent<DragonDebugHud>();
             cameraObject.AddComponent<Emberglide.Core.PerformanceHud>();
 
-            var springArmSo = new SerializedObject(springArm);
-            springArmSo.FindProperty("_dragon").objectReferenceValue = dragon;
-            springArmSo.FindProperty("_collisionMask").intValue = EmberglideLayers.WorldMask.value;
-            springArmSo.FindProperty("_lookInputSource").objectReferenceValue =
-                Object.FindFirstObjectByType<Emberglide.UI.FreeLookArea>();
-            springArmSo.ApplyModifiedPropertiesWithoutUndo();
+            // The camera rig is Cinemachine now (GDD decision 20, reversed) and is built by
+            // DragonCameraBuilder, which needs the dragon to exist first. Run
+            // Emberglide/Phase 1/Build Cinemachine Camera after this.
+            DragonCameraBuilder.Build();
 
             var hudSo = new SerializedObject(hud);
             hudSo.FindProperty("_dragon").objectReferenceValue = dragon;

@@ -4,7 +4,8 @@
     "references": [
         "Emberglide.Core",
         "Emberglide.World",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -353,7 +353,7 @@ Constraints that apply to whichever is chosen:
 - Distance fog is the primary performance dial — exposed as the leading input to the §4.1 quality tier.
 - No post-processing stack beyond colour grading + a cheap bloom. No SSAO, no motion blur, no depth of field (except in Photo Mode).
 - Water: single custom shader, no realtime reflections (use a reflection probe / cubemap).
-- Camera: **hand-rolled spring arm**, not Cinemachine. One bespoke flight camera is smaller and more directly controllable, and boom length is already per-stage data (§6.1).
+- Camera: **Cinemachine** (`CinemachineOrbitalFollow`, Sphere orbit), reversing the original hand-rolled spring arm — see decision 20. Boom length is still per-stage data (§6.1), fed to the orbit radius. Sphere rather than ThreeRing on purpose: ThreeRing interpolates radius between its rings, so sweeping the orbit changes the distance, which is one of the faults that prompted the switch.
 
 ### 11.4 Code structure
 
@@ -573,7 +573,7 @@ Closed questions, with the reasoning that closed them. Do not reopen without a n
 | 17 | Consumables | Cut; Scales buy cosmetics only (§9) |
 | 18 | Floating origin | Cut — unnecessary at 2 km (§11.2) |
 | 19 | Landmark visibility | Resident impostor layer added (§11.2) |
-| 20 | Camera | Hand-rolled spring arm, no Cinemachine (§11.3) |
+| 20 | Camera | **Reversed 2026-08-26.** Was a hand-rolled spring arm; now Cinemachine (`CinemachineOrbitalFollow`, Sphere orbit). The hand-rolled boom worked, but its free-look orbit did not: it was built from the dragon's forward axis, so once the dragon tilted onto slopes the orbit canted with it, and its collision handling shortened the boom mid-sweep. Auto-recentre (§14) and speed-driven FOV (§11.3) stay ours in `DragonCameraLook` — Cinemachine has no opinion on either. |
 | 21 | Hatchling-only spaces | Permanently one-way; cosmetic-only rule is the safeguard (§6.2) |
 | 22 | Orientation | Landscape, both directions (header) |
 | 23 | Dive-soar cannot beat gliding for range | Add rising air rather than fudge the physics: ridge lift along cliffs + wider thermals. Chains buy speed and terrain; lift buys altitude (§5.1) |

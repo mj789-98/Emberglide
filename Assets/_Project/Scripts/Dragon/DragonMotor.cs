@@ -25,6 +25,9 @@ namespace Emberglide.Dragon
         /// <summary>How fast the body settles onto a new surface angle, per second.</summary>
         private const float kGroundAlignRate = 12f;
 
+        /// <summary>Ceiling on the ground-snap correction, m/s. Keeps a ledge a fall, not a yank.</summary>
+        private const float kMaxSnapSpeed = 6f;
+
         private float _speed;
         private bool _isTumbling;
 
@@ -134,22 +137,104 @@ namespace Emberglide.Dragon
         }
 
         /// <summary>
-        /// Ground movement, and the surface it is happening on.
-        ///
-        /// The normal is not decoration. The body collider is a capsule lying along the
-        /// dragon's forward axis, so on a slope a level dragon rests on the uphill end of that
-        /// capsule and the rest of it hangs in the air -- the longer the body, the worse it
-        /// looks, and at Ancient the capsule is long. Tilting to the surface puts the whole
-        /// underside on the ground, which is both what a walking animal does and what stops
-        /// the float.
+        /// Ground movement. Only the horizontal command comes from the caller -- the surface
+        /// itself is probed here, in FixedUpdate, because that is where it is needed and a
+        /// normal sampled a frame earlier is already stale by the time it is used.
         /// </summary>
-        public void SetGroundMotion(Vector3 velocity, float yawDegrees, Vector3 groundNormal)
+        public void SetGroundMotion(Vector3 velocity, float yawDegrees)
         {
             _groundVelocity = velocity;
             _yawDegrees = yawDegrees;
             _pitchDegrees = 0f;
             _bankDegrees = 0f;
-            _groundNormal = groundNormal.sqrMagnitude > 0.001f ? groundNormal.normalized : Vector3.up;
+        }
+
+        /// <summary>
+        /// Moves the dragon along the ground, and holds it ON the ground rather than letting
+        /// the collision solver sort it out.
+        ///
+        /// The previous version added gravity to the vertical velocity every step and left the
+        /// solver to push back out. Measured at rest that leaves a standing linearVelocity of
+        /// about -0.48 m/s: the dragon falls into the terrain and is ejected, every physics
+        /// step, forever. On flat ground it is small enough to miss. On a slope the ejection is
+        /// along the surface normal, so it becomes a sideways shove as well -- which is both the
+        /// vibration and the slow slide downhill an idle dragon showed.
+        ///
+        /// Snapping instead of colliding also stabilises the body angle. The alignment below
+        /// follows the probe normal, and while the dragon was bouncing that normal changed every
+        /// step, so the body chased it and never settled.
+        /// </summary>
+        private void GroundStep(float dt)
+        {
+            Vector3 horizontal = new Vector3(_groundVelocity.x, 0f, _groundVelocity.z);
+            float radius = _stage != null ? _stage.ColliderRadius : 0.6f;
+
+            if (IsGrounded(out RaycastHit ground))
+            {
+                _groundNormal = ground.normal;
+
+                // Along the surface, never into it. Without the projection, walking downhill
+                // drives the dragon into the slope and walking uphill lifts it off.
+                //
+                // Re-normalised to the commanded speed, because projecting a horizontal vector
+                // onto an incline SHORTENS it: measured on a 25 degree slope, a commanded
+                // 2.5 m/s walked at 2.17. That makes WalkSpeed mean different things on
+                // different ground, and it desyncs DragonAnimation, which scales the walk clip
+                // by Speed -- the feet would slide on every slope.
+                Vector3 along = Vector3.ProjectOnPlane(horizontal, ground.normal);
+
+                if (along.sqrMagnitude > 0.000001f)
+                {
+                    along = along.normalized * horizontal.magnitude;
+                }
+
+                // Height error, measured against the surface PLANE rather than the contact
+                // point. hit.point from a SphereCast is where the sphere first touches, which
+                // on a slope is up-slope of the dragon and therefore higher than the ground
+                // actually beneath it. Using it directly reads as "I am below the ground" on
+                // every slope and fires the correction upward -- measured, that launched the
+                // dragon off the hillside at 16 m/s.
+                //
+                // Dropping a ray from the dragon onto the plane through hit.point gives the
+                // real distance to the surface under it.
+                float nUp = Mathf.Max(ground.normal.y, 0.1f);
+                float above = Vector3.Dot(transform.position - ground.point, ground.normal) / nUp;
+
+                // Only correct small errors. Anything larger is a ledge, and a ledge should be
+                // a fall -- snapping it would teleport the dragon down a cliff face.
+                if (Mathf.Abs(above) <= radius)
+                {
+                    along.y += Mathf.Clamp(-above / Mathf.Max(dt, 0.0001f), -kMaxSnapSpeed, kMaxSnapSpeed);
+                }
+                else
+                {
+                    along.y = _rigidbody.linearVelocity.y - (DragonFlightConstants.Gravity * dt);
+                }
+
+                _rigidbody.linearVelocity = along;
+            }
+            else
+            {
+                // Nothing under us: fall. The state machine decides when that becomes Glide.
+                horizontal.y = _rigidbody.linearVelocity.y - (DragonFlightConstants.Gravity * dt);
+                _rigidbody.linearVelocity = horizontal;
+                _groundNormal = Vector3.up;
+            }
+
+            // Heading first, then lie the body down onto the surface. Slerped rather than
+            // snapped, because the normal jumps at terrain triangle edges and applying it raw
+            // makes the dragon twitch as it walks across them.
+            Quaternion heading = Quaternion.Euler(0f, _yawDegrees, 0f);
+            Quaternion onSurface = Quaternion.FromToRotation(Vector3.up, _groundNormal) * heading;
+            _groundOrientation = _groundOrientation == default
+                ? onSurface
+                : Quaternion.Slerp(_groundOrientation, onSurface, 1f - Mathf.Exp(-kGroundAlignRate * dt));
+
+            _rigidbody.MoveRotation(_groundOrientation);
+
+            // Reported from the horizontal command, which after the re-normalisation above is
+            // also the speed actually travelled along the surface.
+            _speed = horizontal.magnitude;
         }
 
         private void FixedUpdate()
@@ -161,20 +246,7 @@ namespace Emberglide.Dragon
 
             if (!_flightEnabled)
             {
-                // Gravity still applies on the ground so slopes and ledges behave.
-                _groundVelocity.y = _rigidbody.linearVelocity.y - (DragonFlightConstants.Gravity * Time.fixedDeltaTime);
-                _rigidbody.linearVelocity = _groundVelocity;
-                // Heading first, then lie it down onto the surface. Smoothed rather than
-                // snapped: the normal changes abruptly at terrain triangle edges, and applying
-                // it raw makes the dragon twitch as it walks across them.
-                Quaternion heading = Quaternion.Euler(0f, _yawDegrees, 0f);
-                Quaternion onSurface = Quaternion.FromToRotation(Vector3.up, _groundNormal) * heading;
-                _groundOrientation = _groundOrientation == default
-                    ? onSurface
-                    : Quaternion.Slerp(_groundOrientation, onSurface, 1f - Mathf.Exp(-kGroundAlignRate * Time.fixedDeltaTime));
-
-                _rigidbody.MoveRotation(_groundOrientation);
-                _speed = new Vector3(_groundVelocity.x, 0f, _groundVelocity.z).magnitude;
+                GroundStep(Time.fixedDeltaTime);
                 return;
             }
 

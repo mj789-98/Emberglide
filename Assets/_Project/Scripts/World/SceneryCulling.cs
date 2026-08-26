@@ -21,11 +21,16 @@ namespace Emberglide.World
     /// every subpixel rock out to the same range. Splitting them lets the clutter go early
     /// and the trees stay.
     ///
-    /// Spherical culling is on deliberately. The default measures along the camera's forward
-    /// axis, so a prop's visibility would change as the player looked around -- which, with
-    /// free look (GDD 14) orbiting the camera, means clutter popping in and out as the thumb
-    /// moves. Spherical measures true distance, so what is drawn depends on where the dragon
-    /// is rather than where it is looking.
+    /// A note on WHICH distance Unity measures, because it is not the one you would want.
+    /// Layer cull distances are measured along the camera's forward axis, not as true radial
+    /// distance -- so a prop's visibility shifts slightly as the player looks around, and with
+    /// free look (GDD 14) orbiting the camera that can show as clutter popping at the boundary.
+    ///
+    /// Camera.layerCullSpherical fixes exactly that, and this class set it until Unity pointed
+    /// out it is a built-in renderer feature: under URP it does nothing but log an error. The
+    /// mitigation is the distances themselves -- the clutter cut-off is far enough out, and the
+    /// props small enough there, that the axis-vs-radius difference lands on things already too
+    /// small to notice. Revisit if popping shows up on device.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     [ExecuteAlways]
@@ -72,8 +77,9 @@ namespace Emberglide.World
             SetLayer(distances, SceneryLayerName, _sceneryDistance);
             SetLayer(distances, DetailLayerName, _detailDistance);
 
+            // NOT layerCullSpherical -- see the class note. It is built-in-renderer only and
+            // logs an error under URP.
             _camera.layerCullDistances = distances;
-            _camera.layerCullSpherical = true;
         }
 
         /// <summary>

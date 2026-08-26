@@ -42,7 +42,11 @@ namespace Emberglide.EditorTools
 
         private const int kHeightRes = 2049;
         private const int kAlphaRes = 1024;
-        private const int kDetailRes = 1024;
+        // 2048, matching the Free Island Collection demo's own detail grid. At 1024 over a
+        // 2800m terrain a detail cell is 2.73m across; the demo's is 1.22m. Grass placed on a
+        // coarse grid cannot be dense without also being obviously gridded, which is most of
+        // why the ground cover here read as thin next to that demo.
+        private const int kDetailRes = 2048;
 
         // The demo places 3950 trees in 500x500m. Our land area is roughly 1.5 km², so this
         // lands in the same ballpark per square metre.
@@ -880,12 +884,17 @@ namespace Emberglide.EditorTools
                 new DetailPrototype
                 {
                     prototypeTexture = grassA,
-                    renderMode = DetailRenderMode.Grass,
+                    // GrassBillboard, not Grass. These prototypes are TEXTURES, not meshes,
+                    // and the billboard mode is the one built for that -- it is also what the
+                    // demo this palette came from uses. Grass mode with a texture prototype
+                    // renders a fixed quad that turns edge-on to the camera, which is the
+                    // other half of why the cover read as thin here and lush there.
+                    renderMode = DetailRenderMode.GrassBillboard,
                     useInstancing = false,
                     minWidth = 0.6f,
                     maxWidth = 1.1f,
                     minHeight = 0.5f,
-                    maxHeight = 0.9f,
+                    maxHeight = 1.0f,
                     noiseSpread = 0.14f,
                     healthyColor = Color.white,
                     dryColor = new Color(0.82f, 0.80f, 0.58f)
@@ -893,17 +902,25 @@ namespace Emberglide.EditorTools
                 new DetailPrototype
                 {
                     prototypeTexture = grassB,
-                    renderMode = DetailRenderMode.Grass,
+                    renderMode = DetailRenderMode.GrassBillboard,
                     useInstancing = false,
                     minWidth = 0.4f,
-                    maxWidth = 0.8f,
-                    minHeight = 0.35f,
-                    maxHeight = 0.7f,
+                    maxWidth = 0.85f,
+                    minHeight = 0.4f,
+                    maxHeight = 0.85f,
                     noiseSpread = 0.10f,
                     healthyColor = Color.white,
                     dryColor = new Color(0.86f, 0.84f, 0.62f)
                 }
             };
+
+            // SetDetailResolution wipes detail data, so it has to happen before the layers are
+            // written -- and it has to happen at all, or a terrain built at the old resolution
+            // rejects the arrays below as the wrong size.
+            if (data.detailWidth != kDetailRes)
+            {
+                data.SetDetailResolution(kDetailRes, 32);
+            }
 
             var sparse = new int[kDetailRes, kDetailRes];
             var dense = new int[kDetailRes, kDetailRes];
@@ -919,7 +936,14 @@ namespace Emberglide.EditorTools
                     float height = IslandTerrainBuilder.SampleHeight(worldX, worldZ);
 
                     // Grass grows on gentle, vegetated ground only.
-                    if (height < 8f || height > 240f || Steepness(worldX, worldZ) > 0.55f)
+                    //
+                    // Both limits widened to follow where the splatmap actually puts grass,
+                    // which is the real rule: ground cover that stops before the green does
+                    // leaves a band of bare texture with no grass standing on it. The splat
+                    // still carries ~27% grass in the 240-300m band, and its dirt ramp does
+                    // not start until steepness 0.55 -- so cutting grass off AT 0.55 stopped
+                    // it exactly where the ground was still green.
+                    if (height < 8f || height > 300f || Steepness(worldX, worldZ) > 0.85f)
                     {
                         continue;
                     }
@@ -929,10 +953,14 @@ namespace Emberglide.EditorTools
                     float clump = Mathf.PerlinNoise((worldX * 0.0060f) + 13.8f,
                                                     (worldZ * 0.0060f) + 62.1f);
 
-                    dense[y, x] = Random.Range(3, 10);
+                    // Densities raised towards the demo's, which peaks at 14 per cell against
+                    // the 6-9 here. Measured per square metre -- the only fair comparison,
+                    // since the two terrains differ in both size and detail resolution -- the
+                    // demo runs 1.985 instances/m2 and this ran 0.225. Nearly 9x thinner.
+                    dense[y, x] = Random.Range(5, 14);
                     if (clump > 0.55f)
                     {
-                        sparse[y, x] = Random.Range(2, 7);
+                        sparse[y, x] = Random.Range(3, 10);
                     }
                 }
             }

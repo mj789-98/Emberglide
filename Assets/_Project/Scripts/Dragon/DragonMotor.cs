@@ -19,6 +19,11 @@ namespace Emberglide.Dragon
         private float _yawDegrees;
         private float _pitchDegrees;
         private float _bankDegrees;
+        private Vector3 _groundNormal = Vector3.up;
+        private Quaternion _groundOrientation;
+
+        /// <summary>How fast the body settles onto a new surface angle, per second.</summary>
+        private const float kGroundAlignRate = 12f;
 
         private float _speed;
         private bool _isTumbling;
@@ -128,12 +133,23 @@ namespace Emberglide.Dragon
             }
         }
 
-        public void SetGroundMotion(Vector3 velocity, float yawDegrees)
+        /// <summary>
+        /// Ground movement, and the surface it is happening on.
+        ///
+        /// The normal is not decoration. The body collider is a capsule lying along the
+        /// dragon's forward axis, so on a slope a level dragon rests on the uphill end of that
+        /// capsule and the rest of it hangs in the air -- the longer the body, the worse it
+        /// looks, and at Ancient the capsule is long. Tilting to the surface puts the whole
+        /// underside on the ground, which is both what a walking animal does and what stops
+        /// the float.
+        /// </summary>
+        public void SetGroundMotion(Vector3 velocity, float yawDegrees, Vector3 groundNormal)
         {
             _groundVelocity = velocity;
             _yawDegrees = yawDegrees;
             _pitchDegrees = 0f;
             _bankDegrees = 0f;
+            _groundNormal = groundNormal.sqrMagnitude > 0.001f ? groundNormal.normalized : Vector3.up;
         }
 
         private void FixedUpdate()
@@ -148,7 +164,16 @@ namespace Emberglide.Dragon
                 // Gravity still applies on the ground so slopes and ledges behave.
                 _groundVelocity.y = _rigidbody.linearVelocity.y - (DragonFlightConstants.Gravity * Time.fixedDeltaTime);
                 _rigidbody.linearVelocity = _groundVelocity;
-                _rigidbody.MoveRotation(Quaternion.Euler(0f, _yawDegrees, 0f));
+                // Heading first, then lie it down onto the surface. Smoothed rather than
+                // snapped: the normal changes abruptly at terrain triangle edges, and applying
+                // it raw makes the dragon twitch as it walks across them.
+                Quaternion heading = Quaternion.Euler(0f, _yawDegrees, 0f);
+                Quaternion onSurface = Quaternion.FromToRotation(Vector3.up, _groundNormal) * heading;
+                _groundOrientation = _groundOrientation == default
+                    ? onSurface
+                    : Quaternion.Slerp(_groundOrientation, onSurface, 1f - Mathf.Exp(-kGroundAlignRate * Time.fixedDeltaTime));
+
+                _rigidbody.MoveRotation(_groundOrientation);
                 _speed = new Vector3(_groundVelocity.x, 0f, _groundVelocity.z).magnitude;
                 return;
             }
@@ -254,6 +279,8 @@ namespace Emberglide.Dragon
             // Recover a clean attitude from wherever the tumble left us.
             _yawDegrees = transform.eulerAngles.y;
             _pitchDegrees = 0f;
+            _groundNormal = Vector3.up;
+            _groundOrientation = default;
             _bankDegrees = 0f;
             _speed = Mathf.Max(_stage != null ? _stage.MinSpeed : 6f, _rigidbody.linearVelocity.magnitude * 0.5f);
         }

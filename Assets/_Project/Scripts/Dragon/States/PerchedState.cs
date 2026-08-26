@@ -20,7 +20,7 @@ namespace Emberglide.Dragon.States
         {
             base.Enter();
             Motor.SetFlightEnabled(false);
-            Motor.SetGroundMotion(Vector3.zero, Motor.YawDegrees);
+            Motor.SetGroundMotion(Vector3.zero, Motor.YawDegrees, GroundNormal());
             Stamina.Refill();
         }
 
@@ -29,9 +29,18 @@ namespace Emberglide.Dragon.States
             Motor.SetFlightEnabled(true);
         }
 
+        /// <summary>
+        /// Surface under the dragon, so a perched dragon lies along a slope instead of standing
+        /// level on it with one end of its body in the air. Same reason as GroundState.
+        /// </summary>
+        private Vector3 GroundNormal()
+        {
+            return Motor.IsGrounded(out RaycastHit hit) ? hit.normal : Vector3.up;
+        }
+
         public override void Tick(float deltaTime)
         {
-            Motor.SetGroundMotion(Vector3.zero, Motor.YawDegrees);
+            Motor.SetGroundMotion(Vector3.zero, Motor.YawDegrees, GroundNormal());
 
             if (Input.FlapHeld)
             {

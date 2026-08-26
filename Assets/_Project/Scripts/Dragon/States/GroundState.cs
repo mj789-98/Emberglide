@@ -59,7 +59,11 @@ namespace Emberglide.Dragon.States
         {
             Motor.SetFlightEnabled(true);
             Dragon.ReportGait(GroundGait.Idle);
+            _groundNormal = Motor.IsGrounded(out RaycastHit landed) ? landed.normal : Vector3.up;
         }
+
+        /// <summary>Surface under the dragon, from the ground probe. Up until the first probe.</summary>
+        private Vector3 _groundNormal = Vector3.up;
 
         public override void Tick(float deltaTime)
         {
@@ -94,7 +98,7 @@ namespace Emberglide.Dragon.States
             _speed = Mathf.MoveTowards(_speed, targetSpeed, ramp * deltaTime);
 
             Vector3 heading = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            Motor.SetGroundMotion(heading * BlockedBySlope(heading, _speed), yaw);
+            Motor.SetGroundMotion(heading * BlockedBySlope(heading, _speed), yaw, _groundNormal);
 
             Dragon.ReportGait(ClassifyGait(steer, walking));
 
@@ -144,8 +148,11 @@ namespace Emberglide.Dragon.States
 
         private bool LostTheGround(float deltaTime)
         {
-            if (Motor.IsGrounded(out _))
+            if (Motor.IsGrounded(out RaycastHit hit))
             {
+                // Kept so the body can be laid down onto the surface. This probe already runs
+                // every tick, so the normal is free -- it was simply being discarded.
+                _groundNormal = hit.normal;
                 _airborneFor = 0f;
                 return false;
             }

@@ -225,6 +225,26 @@ namespace Emberglide.Dragon
                 _bodyCollider.radius = _stage.ColliderRadius;
                 _bodyCollider.height = Mathf.Max(_stage.BodyLengthMetres, _stage.ColliderRadius * 2f);
                 _bodyCollider.direction = 2; // Along the dragon's forward axis.
+
+                // Centre lifted by exactly one radius, so the BOTTOM of the capsule sits on the
+                // transform origin -- which is where the model's feet are.
+                //
+                // Two things depend on that and disagreed with each other before:
+                //
+                //   Physics rests the dragon on the capsule. With the centre at zero the
+                //   capsule's lowest point was a full radius BELOW the origin, so the body came
+                //   to rest a radius up in the air and the model floated over the ground.
+                //
+                //   DragonMotor.IsGrounded casts from origin + up*radius, downward by
+                //   1.6 radii. That assumes the feet are AT the origin. Resting a radius high
+                //   put the ground 0.6 below the origin and the cast ended at 0.36 below, so
+                //   the probe missed the ground the dragon was standing on and the dragon never
+                //   registered as grounded.
+                //
+                // Derived from the radius rather than typed in, because ApplyStage rewrites the
+                // radius per stage: a hand-set centre is correct at exactly one size and wrong
+                // at the other three.
+                _bodyCollider.center = new Vector3(0f, _stage.ColliderRadius, 0f);
             }
         }
 

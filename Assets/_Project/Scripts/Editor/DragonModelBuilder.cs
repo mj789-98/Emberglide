@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using Emberglide.Dragon;
+using Emberglide.Dragon.Verbs;
 
 namespace Emberglide.EditorTools
 {
@@ -140,6 +141,8 @@ namespace Emberglide.EditorTools
                 rig.AddComponent<DragonAnimationEvents>();
             }
 
+            CreateTalonAnchor(rig);
+
             var driver = controller.GetComponent<DragonAnimation>();
             if (driver == null)
             {
@@ -163,6 +166,61 @@ namespace Emberglide.EditorTools
                       + stripped + " component(s) of the pack's own controller and " + colliders
                       + " collider(s). Talon anchors: "
                       + string.Join(", ", FindAnchors(rig)));
+        }
+
+        /// <summary>
+        /// Creates the point cargo hangs from (GDD 5.3), which GDD 12.3 recorded as blocked
+        /// until a rig with a talon bone existed. It does now: L Foot, R Foot, L/R Hand and
+        /// Finger0 all came with the pack.
+        ///
+        /// Placed at the MIDPOINT of the two feet rather than on one of them, and dropped a
+        /// little below. A raptor carries under its body between both talons; parenting to a
+        /// single foot would swing the load with that leg's walk cycle, which looks wrong the
+        /// moment the dragon lands while holding something.
+        ///
+        /// Parented to the pelvis, not to a foot, for the same reason -- the load should follow
+        /// the body, not the stride.
+        /// </summary>
+        private static void CreateTalonAnchor(GameObject rig)
+        {
+            Transform left = FindBone(rig, "L Foot");
+            Transform right = FindBone(rig, "R Foot");
+            Transform parent = FindBone(rig, "Pelvis") ?? rig.transform;
+
+            Transform existing = FindBone(rig, DragonCarry.kAnchorName);
+
+            if (existing != null)
+            {
+                Object.DestroyImmediate(existing.gameObject);
+            }
+
+            var anchorObject = new GameObject(DragonCarry.kAnchorName);
+            anchorObject.transform.SetParent(parent, false);
+
+            if (left != null && right != null)
+            {
+                Vector3 between = (left.position + right.position) * 0.5f;
+                anchorObject.transform.position = between - (rig.transform.up * 0.15f);
+            }
+            else
+            {
+                anchorObject.transform.localPosition = Vector3.zero;
+            }
+
+            anchorObject.transform.localRotation = Quaternion.identity;
+        }
+
+        private static Transform FindBone(GameObject rig, string name)
+        {
+            foreach (Transform t in rig.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == name)
+                {
+                    return t;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>Removes the pack's competing controller from the rig.</summary>

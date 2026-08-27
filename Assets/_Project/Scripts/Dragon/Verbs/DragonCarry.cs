@@ -44,15 +44,39 @@ namespace Emberglide.Dragon.Verbs
             }
         }
 
+        /// <summary>
+        /// The talon anchor on the sourced rig, or null if the rig is not attached.
+        ///
+        /// Searched depth-first by name. Falling back to the dragon's root still works -- cargo
+        /// just hangs off the pivot instead of the feet, which is what it did before a rig
+        /// existed at all (GDD 12.3) -- so a missing anchor degrades rather than breaks.
+        /// </summary>
+        private static Transform FindAnchor(Transform root)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == kAnchorName)
+                {
+                    return t;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Name DragonModelBuilder gives the anchor it creates on the rig.</summary>
+        public const string kAnchorName = "TalonAnchor";
+
         public void Initialise(DragonController dragon, Collider bodyCollider)
         {
             _dragon = dragon;
 
             if (_talons == null)
             {
-                // No rig yet (GDD 5.6 waits on a sourced model with a ground animation set),
-                // so cargo hangs off the root. Assign a talon bone here once one exists.
-                _talons = transform;
+                // Found by name rather than assigned in the inspector, because this component
+                // is added at runtime and so has no inspector to assign in. DragonModelBuilder
+                // creates the anchor on the rig; see the note there for where it sits.
+                _talons = FindAnchor(transform) ?? transform;
             }
 
             if (_bodyCollider == null)

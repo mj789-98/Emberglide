@@ -1,6 +1,7 @@
 using Emberglide.Dragon;
 using Emberglide.UI;
 using Unity.Cinemachine;
+using Unity.Cinemachine.TargetTracking;
 using UnityEditor;
 using UnityEngine;
 
@@ -79,6 +80,23 @@ namespace Emberglide.EditorTools
             orbit.Radius = boom;
             orbit.TargetOffset = new Vector3(0f, boom * 0.18f, 0f);
 
+            // WITHOUT this the camera never turns with the dragon. TrackerSettings defaults to
+            // BindingMode.WorldSpace, which pins the orbit frame to world axes: the camera
+            // tracks the dragon's POSITION but keeps whatever compass bearing it started on, so
+            // turning the dragon just slides it sideways across the frame.
+            //
+            // LockToTargetWithWorldUp binds the orbit to the target's local frame "with the
+            // tilt and roll zeroed out", which is the precise behaviour this needs. Yaw is
+            // followed, so the camera swings round behind as the dragon turns. Tilt and roll are
+            // discarded, so neither a hard bank in flight nor the body lying down onto a slope
+            // cants the horizon -- the fault that sank the hand-rolled camera.
+            //
+            // Not LockToTarget or LockToTargetNoRoll: both keep some of the dragon's pitch, and
+            // this dragon pitches hard in a dive.
+            TrackerSettings tracker = orbit.TrackerSettings;
+            tracker.BindingMode = BindingMode.LockToTargetWithWorldUp;
+            orbit.TrackerSettings = tracker;
+
             orbit.HorizontalAxis.Value = 0f;
             orbit.HorizontalAxis.Center = 0f;
             orbit.HorizontalAxis.Range = new Vector2(-180f, 180f);
@@ -106,6 +124,14 @@ namespace Emberglide.EditorTools
             // than clipping through one.
             deoccluder.CollideAgainst = BuildOcclusionMask();
             deoccluder.AvoidObstacles.Enabled = true;
+
+            // PreserveCameraDistance, not the default PullCameraForward. Pulling forward is
+            // what made the old camera lunge in and out as the orbit swept past the hillside;
+            // measured here it still dropped the boom from 6.42m to 3.41m at one bearing.
+            // Preserving distance moves the camera around the obstruction instead of towards
+            // the dragon, which is what keeps an orbit feeling like an orbit.
+            deoccluder.AvoidObstacles.Strategy =
+                CinemachineDeoccluder.ObstacleAvoidance.ResolutionStrategy.PreserveCameraDistance;
 
             var lookArea = Object.FindFirstObjectByType<FreeLookArea>();
             var so = new SerializedObject(look);

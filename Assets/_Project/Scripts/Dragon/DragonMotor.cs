@@ -20,7 +20,12 @@ namespace Emberglide.Dragon
         private float _pitchDegrees;
         private float _bankDegrees;
         private Vector3 _groundNormal = Vector3.up;
-        private Quaternion _groundOrientation;
+
+        /// <summary>Identity, not default(Quaternion) -- see the note in GroundStep.</summary>
+        private Quaternion _groundOrientation = Quaternion.identity;
+
+        /// <summary>False until the body has been laid onto a surface at least once.</summary>
+        private bool _hasGroundOrientation;
 
         /// <summary>How fast the body settles onto a new surface angle, per second.</summary>
         private const float kGroundAlignRate = 12f;
@@ -281,11 +286,22 @@ namespace Emberglide.Dragon
             }
 
             Quaternion onSurface = Quaternion.LookRotation(forwardOnSurface.normalized, _groundNormal);
-            _groundOrientation = _groundOrientation == default
-                ? onSurface
-                : Quaternion.Slerp(_groundOrientation, onSurface, 1f - Mathf.Exp(-kGroundAlignRate * dt));
 
-            _rigidbody.MoveRotation(_groundOrientation);
+            // A bool, NOT a comparison against default(Quaternion).
+            //
+            // default(Quaternion) is (0,0,0,0) -- the ZERO quaternion, which has length 0 and is
+            // not a rotation at all. Worse, Unity's Quaternion == compares by dot product rather
+            // than by component, and Dot((0,0,0,0),(0,0,0,0)) is 0, so "_groundOrientation ==
+            // default" is FALSE even when the field really is default. The first-frame branch
+            // therefore never ran, every step slerped FROM a zero quaternion, and the result was
+            // non-unit -- which is what MoveRotation rejects with "Rotation quaternions must be
+            // unit length".
+            _groundOrientation = _hasGroundOrientation
+                ? Quaternion.Slerp(_groundOrientation, onSurface, 1f - Mathf.Exp(-kGroundAlignRate * dt))
+                : onSurface;
+
+            _hasGroundOrientation = true;
+            _rigidbody.MoveRotation(_groundOrientation.normalized);
 
             // Reported from the horizontal command, which after the re-normalisation above is
             // also the speed actually travelled along the surface.
@@ -407,7 +423,8 @@ namespace Emberglide.Dragon
             _yawDegrees = transform.eulerAngles.y;
             _pitchDegrees = 0f;
             _groundNormal = Vector3.up;
-            _groundOrientation = default;
+            _groundOrientation = Quaternion.identity;
+            _hasGroundOrientation = false;
             _bankDegrees = 0f;
             _speed = Mathf.Max(_stage != null ? _stage.MinSpeed : 6f, _rigidbody.linearVelocity.magnitude * 0.5f);
         }

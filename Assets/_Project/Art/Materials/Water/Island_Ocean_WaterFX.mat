@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Island_Ocean_WaterFX
+  m_Shader: {fileID: 4800000, guid: 8b96ad81d429ea1459f706a39e62ce79, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 3000
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: cdd702ee7b9844241b4faa4b935a5096, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Cube:
+        m_Texture: {fileID: 8900000, guid: d8b9a114dc91e7d4e9885d54ca9d957f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Disp:
+        m_Texture: {fileID: 2800000, guid: 6563929c6f989214b9b921194b1d3ccb, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fome:
+        m_Texture: {fileID: 2800000, guid: 1cfe9c51c5469884eb3109915b8eb1bf, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fresnel:
+        m_Texture: {fileID: 2800000, guid: 561f54a19bf2c6147b67020fddfbce8e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ReflectionTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _DebugMode: 0
+    - _DeepFade: 0.02
+    - _DetailDistance: 260
+    - _InvFade: 1
+    - _InvFade2: 0.05
+    - _InvFade3: 0.09
+    - _InvFade4: 1
+    - _InvFade5: 0.35
+    - _InvFade6: 0.05
+    - _InvFade7: 500
+    - _InvFade8: 0.5
+    - _ProbeReflection: 0
+    - _ReflDistort: 0.44
+    - _RefrDistort: 0.35
+    - _Tess: 64
+    - _WaveDisp: 0.6
+    - _WaveScale: 0.08
+    m_Colors:
+    - WaveSpeed: {r: 19, g: 9, b: -16, a: -7}
+    - _RefrColor: {r: 0.22, g: 0.55, b: 0.68, a: 1}
+    - _TintColor: {r: 0.03, g: 0.2, b: 0.38, a: 0.85}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

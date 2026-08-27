@@ -1,0 +1,117 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Water
+  m_Shader: {fileID: 4800000, guid: 8b96ad81d429ea1459f706a39e62ce79, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: cdd702ee7b9844241b4faa4b935a5096, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Cube:
+        m_Texture: {fileID: 8900000, guid: 0c04adb698a5f4147aa5d74c615c7480, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Disp:
+        m_Texture: {fileID: 2800000, guid: 6563929c6f989214b9b921194b1d3ccb, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fome:
+        m_Texture: {fileID: 2800000, guid: 1cfe9c51c5469884eb3109915b8eb1bf, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fresnel:
+        m_Texture: {fileID: 2800000, guid: 561f54a19bf2c6147b67020fddfbce8e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LinzTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ReflectionTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RefractionTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RippleTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SecondFoamTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _DepthThreshold: 0.5
+    - _EnableFoam: 1
+    - _EnableFresnel: 0
+    - _EnableRipples: 1
+    - _EnableSecondColor: 1
+    - _EnableSecondFoam: 0
+    - _EnableVertexWaves: 0
+    - _FoamIntensity: 0.52
+    - _FresnelPower: 0.5
+    - _InvFade: 3
+    - _InvFade2: 0.001
+    - _InvFade3: 0.09
+    - _InvFade4: 1
+    - _InvFade5: 1
+    - _InvFade6: 0.09
+    - _InvFade7: 500
+    - _InvFade8: 0.5
+    - _ReflDistort: 0.44
+    - _RefrDistort: 0.4
+    - _RippleScale: 0.5
+    - _RippleSharpness: 6
+    - _RippleSource: 0
+    - _RippleSpeed: 0.3
+    - _RippleStrength: 0.2
+    - _SecondColorHeight: 0.8
+    - _SecondColorSpread: 0.96
+    - _SecondFoamDepthThreshold: 0.5
+    - _SecondFoamEdgeSoftness: 0.018
+    - _SecondFoamIntensity: 1
+    - _SecondFoamLineCount: 4
+    - _SecondFoamLineThickness: 0.17
+    - _SecondFoamScale: 0.5
+    - _SecondFoamSource: 0
+    - _SecondFoamSpeed: 0.01
+    - _Tess: 4
+    - _TransparencyMultiplier: 2
+    - _WaveDisp: 0.02
+    - _WaveHeight: 0.3
+    - _WaveScale: 1
+    - _WaveSpeed: 1
+    m_Colors:
+    - WaveSpeed: {r: 1, g: 0.9, b: -1.6, a: -0.7}
+    - _BaseColor: {r: 0, g: 0.14357325, b: 1, a: 1}
+    - _RefrColor: {r: 0.9350303, g: 0.9622642, b: 0.9472731, a: 1}
+    - _RippleColor: {r: 0.22169808, g: 0.7551059, b: 1, a: 1}
+    - _SecondFoamColor: {r: 1, g: 1, b: 1, a: 1}
+    - _ShallowColor: {r: 0, g: 0.55940956, b: 1, a: 1}
+    - _TintColor: {r: 0.92586327, g: 0.9716981, b: 0.946489, a: 0.64705884}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

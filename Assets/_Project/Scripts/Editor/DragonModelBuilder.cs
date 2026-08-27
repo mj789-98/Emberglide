@@ -425,30 +425,54 @@ namespace Emberglide.EditorTools
             }
 
             DragonStageDataFactory.EnsureFolder(kAnimatorFolder);
-            AssetDatabase.DeleteAsset(kAnimatorPath);
+
+            // DeleteAsset queues the removal. Creating the controller at the same path in the
+            // same frame races it: the deferred delete can land AFTER the create and take the
+            // freshly added states with it, leaving a controller with a Base Layer and nothing
+            // else. That produced an empty controller once already, and the only symptom was
+            // "Animator.GotoState: State could not be found" every frame at runtime.
+            // Refresh forces the delete to settle before anything is built.
+            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(kAnimatorPath) != null)
+            {
+                AssetDatabase.DeleteAsset(kAnimatorPath);
+                AssetDatabase.Refresh();
+            }
 
             AnimatorController ac = AnimatorController.CreateAnimatorControllerAtPath(kAnimatorPath);
             AnimatorStateMachine sm = ac.layers[0].stateMachine;
 
             var missing = new List<string>();
+            AnimatorState idle = null;
 
             foreach (string[] row in kFlight)
             {
                 AnimationClip clip;
                 clips.TryGetValue(row[1], out clip);
-                AddState(sm, row[0], clip, missing, row[1]);
+                AddState(sm, ac, row[0], clip, missing, row[1]);
             }
 
             foreach (string[] row in kGround)
             {
-                AddState(sm, row[0], FindGroundClip(row[2], row[1]), missing, row[1]);
+                AnimatorState s = AddState(sm, ac, row[0], FindGroundClip(row[2], row[1]), missing, row[1]);
+
+                if (row[0] == DragonAnimation.StateGroundIdle)
+                {
+                    idle = s;
+                }
             }
 
-            if (sm.states.Length > 0)
+            // The dragon starts on the ground, so the entry state should be GroundIdle rather
+            // than whichever state happened to be added first.
+            if (idle != null)
+            {
+                sm.defaultState = idle;
+            }
+            else if (sm.states.Length > 0)
             {
                 sm.defaultState = sm.states[0].state;
             }
 
+            EditorUtility.SetDirty(sm);
             EditorUtility.SetDirty(ac);
             AssetDatabase.SaveAssets();
 
@@ -457,20 +481,61 @@ namespace Emberglide.EditorTools
                 Debug.LogWarning("Animator built with missing clips: " + string.Join(", ", missing));
             }
 
-            return ac;
+            // Read it back FROM DISK. An in-memory object that looks right proves nothing about
+            // what was serialised -- checking the live object is how the empty controller got
+            // reported as a success the first time.
+            AssetDatabase.ImportAsset(kAnimatorPath, ImportAssetOptions.ForceSynchronousImport);
+            var onDisk = AssetDatabase.LoadAssetAtPath<AnimatorController>(kAnimatorPath);
+
+            int persisted = onDisk == null || onDisk.layers.Length == 0
+                ? 0
+                : onDisk.layers[0].stateMachine.states.Length;
+
+            int wanted = kFlight.Length + kGround.Length;
+
+            if (persisted != wanted)
+            {
+                Debug.LogError($"Animator did NOT persist: {persisted} of {wanted} states survived the save "
+                               + $"({kAnimatorPath}). The controller is unusable and the dragon will freeze.");
+                return null;
+            }
+
+            Debug.Log($"Emberglide: animator built and verified on disk -- {persisted} states, "
+                      + $"default '{(onDisk.layers[0].stateMachine.defaultState != null ? onDisk.layers[0].stateMachine.defaultState.name : "<none>")}'.");
+
+            return onDisk;
         }
 
-        private static void AddState(AnimatorStateMachine sm, string name, AnimationClip clip,
-                                     List<string> missing, string wanted)
+        private static AnimatorState AddState(AnimatorStateMachine sm, AnimatorController owner,
+                                              string name, AnimationClip clip,
+                                              List<string> missing, string wanted)
         {
             AnimatorState s = sm.AddState(name);
             s.motion = clip;
-            s.writeDefaultValues = false;
+
+            // writeDefaultValues true, not false. There are no transitions here -- every change
+            // is a CrossFadeInFixedTime by name -- so with it off, any bone a clip does not
+            // author keeps whatever the previous clip left it at, and the pose bleeds between
+            // states. The pack's clips are full-body, so writing defaults costs nothing.
+            s.writeDefaultValues = true;
+
+            // AddState already parents the state to the controller asset itself. IsSubAsset
+            // cannot detect that: it reports false for these states even when they already
+            // live in the controller's file, and AddObjectToAsset on an already-homed state
+            // throws "Adding asset to object failed". IsPersistent is the test that matches
+            // reality -- only a state with no asset home at all needs the manual add.
+            if (owner != null && !EditorUtility.IsPersistent(s) && !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(owner)))
+            {
+                s.hideFlags = HideFlags.HideInHierarchy;
+                AssetDatabase.AddObjectToAsset(s, owner);
+            }
 
             if (clip == null)
             {
                 missing.Add(name + " (" + wanted + ")");
             }
+
+            return s;
         }
 
         private static AnimationClip FindGroundClip(string fbxName, string clipName)

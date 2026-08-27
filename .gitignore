@@ -126,3 +126,7 @@ InitTestScene*.unity*
 # the real history is in git, so these do not belong in it.
 Assets/_Project/Art/Environment/IslandTerrain/Backups/
 Assets/_Project/Art/Environment/IslandTerrain/Backups.meta
+
+# Toon Fantasy Nature pack: excluded on request (repo size / per-seat license).
+/Assets/Toon Fantasy Nature/
+/Assets/Toon Fantasy Nature.meta

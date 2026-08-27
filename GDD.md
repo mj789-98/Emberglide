@@ -520,7 +520,7 @@ Last updated 2026-08-25. **Started ahead of the Phase 1 gate**, the same develop
 **Not done:**
 
 - ❌ **The gate itself.** The nine uses exist and are wired; none has been played. The criterion is "each verb has at least three *distinct* uses", and distinctness is a judgement that has to be made with a controller in hand.
-- ❌ **No VFX, no audio.** The flame is a cone test with no cone to look at, and the roar is silent. Phase 7 owns both, but a roar you cannot hear is hard to judge — expect placeholder audio to become necessary before the gate can be signed.
+- ✅ **Placeholder VFX and audio** (2026-08-26). Predicted here and duly necessary. `DragonVerbEffects` is a pure observer of verb state — no verb depends on it — and every effect is sized from the *same* stage data the verb uses, so what the player sees is what the code tests: measured at Hatchling, the flame cone draws at 11° against `FireConeDegrees` 22 halved, reaches 8 m against `FireRange` 8, and the roar pulse reaches 60 m against `RoarRadius` 60. Audio is synthesised at runtime (`PlaceholderAudio`) rather than sourced, so it adds no download weight and cannot be shipped by accident. Phase 7 still owns the real thing against the §4.2 quality bar.
 - ❌ **Ground animation set** — blocked on sourcing a model with both flight and ground rigs (§5.6 budgets +1 week for this).
 - ❌ **Talon anchor** — cargo hangs off the dragon root until there is a rig with a talon bone.
 - ❌ **Touch buttons untested against live verbs.** They deliver input (§12.1); nothing has confirmed the thumb layout still works when the buttons actually do something.

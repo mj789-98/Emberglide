@@ -5,8 +5,70 @@
 **Platform:** Android (Google Play), **landscape only** (auto-rotate between landscape-left and landscape-right)
 **Engine:** Unity 6 LTS (6000.4.0f1), Universal Render Pipeline (mobile settings)
 **Developer:** Manas Joshi (MJ4410)
-**Status:** Phase 1 (Flight feel) substantially built, gate **not** signed off; Phase 2 (Tech spine) and Phase 3 (Verbs) both started ahead of that sign-off by developer decision — see §12.1, §12.2 and §12.3. Last updated 2026-08-25.
+**Status:** Phase 1 (Flight feel) substantially built, gate **not** signed off; Phase 2 (Tech spine) and Phase 3 (Verbs) both started ahead of that sign-off by developer decision — see §12.1, §12.2 and §12.3. Last updated 2026-08-29.
 **Document owner:** this file is the single source of truth. If code and this doc disagree, update this doc in the same commit.
+
+---
+
+## 0. Machine-readable status
+
+For any tool or agent picking this project up cold. Everything here is duplicated in prose
+further down; this block exists so the state can be read without parsing the whole document.
+**Update it in the same commit as the work it describes.**
+
+```yaml
+project: Emberglide
+engine: Unity 6000.4.0f1
+pipeline: URP (mobile tier, plain Forward)
+target: Android / ARM64 / IL2CPP / Vulkan (GLES3 fallback)
+updated: 2026-08-29
+branch: phase-1-flight-feel
+
+phases:
+  1_flight_feel:  in_progress   # gate NOT signed off - see §12.1
+  2_tech_spine:   in_progress   # measurement stage only - see §12.2
+  3_verbs:        in_progress   # gate NOT played - see §12.3
+  4_growth:       not_started
+  5_world:        not_started
+  6_activities:   not_started
+  7_polish:       not_started
+
+blocking_gates:
+  - "§5.1 criterion 1: cross the island without flapping - NOT demonstrated"
+  - "§5.1 criterion 2: three outside testers, 5+ min unprompted - NOT done"
+  - "§4: sustained frame rate over a 10-minute device session - NOT measured"
+  - "§12.3: each verb has three distinct uses - wired, NEVER PLAYED"
+
+scenes:
+  primary_playtest: Assets/_Project/Scenes/Lake_Playtest.unity
+  greybox:          Assets/_Project/Scenes/Island_2km.unity
+  note: "Lake_Playtest is the Toon Fantasy Nature demo lake plus our dragon rig
+         and a 3x3 terrain ring. It is where flight and verbs are judged."
+
+editor_entry_points:            # menu items that build or rebuild scene content
+  - "Emberglide/Phase 3/Build Verb Effects"   # flame, roar, puff VFX on the dragon
+  - "Emberglide/Phase 3/Seed Braziers"        # Burnable targets for fire
+  - "Emberglide/World/Build Water"            # water volumes, splash, ripple
+  - "Emberglide/Dragon/Install Speed Lines"   # wind streaks on the render camera
+  - "Emberglide/Phase 2/Add Stress Props"     # density stress test
+
+do_not_run:                     # destructive; see §12.4
+  - "Emberglide/Playtest/Expand Lake Terrain (3x3)"
+  - "Emberglide/Phase 2/Build Island Terrain"
+  - "Emberglide/Phase 2/Build Unity Terrain Island"
+  - "Emberglide/Phase 1/Build Greybox Island"
+  # These regenerate terrain from code and overwrite hand-painted splat and
+  # hand-removed trees. The terrain assets on disk are AUTHORITATIVE.
+
+conventions:
+  - "Verify from disk, not from memory. An in-memory object that looks right proves
+     nothing: read the .unity/.asset back and assert on it."
+  - "Effect components are pure observers. They read state and draw; they never touch
+     the Rigidbody, the motor, or input. See DragonSpeedLines / DragonVerbEffects."
+  - "Vendor assets under Assets/<PackName>/ are never edited in place. Copy into
+     Assets/_Project/ and change the copy."
+  - "Untracked vendor packages stay untracked. Check scene references before staging."
+```
 
 ---
 
@@ -96,7 +158,7 @@ Practical rule going forward: import assets freely for looks, but check the **la
 The dragon is always in exactly one state: **Glide, Flap, Dive, Soar, Perched, Ground, Stunned**.
 
 - **Glide** — default. Slowly loses altitude, maintains speed. Steering via virtual stick.
-- **Flap** — tap/hold flap button. Consumes stamina, gains altitude and a small speed burst. Stamina regenerates while gliding and instantly on a thermal.
+- **Flap** — tap/hold flap button. Consumes stamina at a rate that **scales with speed**: 35% of the stage rate at or below 0.4× cruise, ramping to the full rate at `SoarEntrySpeedRatio` (~1.15× cruise, the same ratio that triggers the speed-lines effect). Clawing up from a slow start is cheap; flapping while already streaking is expensive. Emptying the bar falls back to Glide. Stamina regenerates while gliding and instantly on a thermal.
 - **Dive** — pull down past a threshold, wings tuck. Rapid altitude loss, large speed gain, wind FX and camera FOV widen. Diving is how you go fast.
 - **Soar** — pull up out of a dive. Speed converts back into altitude at a favourable-but-lossy exchange rate (tune ~0.75).
 - **Thermals** — invisible-but-hinted rising columns over hot rock, volcanic vents, and open fields at midday. Entering one gives free sustained climb and refills stamina. Visualised with drifting particles/heat shimmer so a skilled player can read the island's air. Columns are **~60–90 m radius**: at 18 m/s cruise a 35 m column is under four seconds of air, which makes a thermal something you fall out of rather than something you use.
@@ -132,6 +194,14 @@ velocity    = forward * speed + down * glideSinkRate
 ```
 
 Turning is **bank-to-turn**: the stick rolls the dragon, and yaw rate is derived from the bank angle scaled by current speed. This is what makes flight read as flight rather than as a floating camera.
+
+**Built (flight + HUD, stamina cost curve).** Flap stamina scales with speed between `FlapCheapSpeedRatio` (0.4× cruise, 35% cost) and `SoarEntrySpeedRatio` (1.15× cruise, full cost), so a slow climb is cheap without ever being free.
+
+This started as a hard gate — free below 1.15×, full price above — and that version was exploitable. Flap climb is a **constant vertical rate independent of speed**, while pitching up bleeds speed hard (`gravityTerm = -Gravity · sinPitch / SoarEfficiency`), so holding flap nose-up parks the dragon near `MinSpeed` — 0.33× cruise at Hatchling, permanently under the gate — and climbs ~12 m/s forever at zero cost. That is exactly the free climb button §5.1 says would collapse Pillar 1. A ramp has no floor to sit underneath: the same nose-up hold now empties the bar in 8.4 s.
+
+Separately, exhaustion is now a **latched** flag with hysteresis. When the bar emptied, `IsExhausted` cleared after a single regen tick, so Flap→Glide→Flap toggled every physics step and read as an up-down vibration at speed; re-engage now requires ~25% regenerated (`DragonStamina.RecoverRatio`).
+
+A uGUI stamina HUD (`Hud/StaminaHud`) shows the bar and a marker at that recovery threshold, reading the constant from `DragonStamina` rather than restating it — the marker's only claim is "you can flap again here", so a duplicated literal that drifts makes it lie about the one thing it is for. Wired to `DragonController` on the `Player` tag; replaces the Phase 1 IMGUI debug readout.
 
 **Prototype gate (Phase 1 sign-off):** flying around a grey-box island with no art must already be fun. Falsifiable criteria:
 1. I can cross the island without flapping — reading the air, working ridge lift and thermals for altitude and diving for speed — and it feels good.
@@ -525,6 +595,39 @@ Last updated 2026-08-25. **Started ahead of the Phase 1 gate**, the same develop
 - ✅ **Talon anchor** (2026-08-26). The sourced rig supplies `L Foot`, `R Foot`, `L/R Hand` and `Finger0`, so the condition this was waiting on is met. The anchor sits at the MIDPOINT of the two feet, 0.15 m below, parented to the pelvis rather than to either foot — a raptor carries under its body between both talons, and hanging cargo off one foot would swing the load with that leg's walk cycle. `DragonCarry` finds it by name, because that component is added at runtime and so has no inspector to assign in; a missing anchor degrades to the old root behaviour rather than breaking.
 - ❌ **Touch buttons untested against live verbs.** They deliver input (§12.1); nothing has confirmed the thumb layout still works when the buttons actually do something.
 
+**Verb effects, second pass (2026-08-29).** The first pass was wired correctly and looked wrong, for reasons that were all one class of mistake: a value set in code that a human would have set through an inspector.
+
+- `_Surface` and `_Blend` alone do **not** make a URP material transparent. They are inputs the material *inspector* reads before it writes `_SrcBlend`, `_DstBlend`, `_ZWrite` and the surface keyword, and nothing runs the inspector on a material built in code. Fire and roar were rendering fully opaque with depth write on.
+- `_Blend` is an **enum**, not a boolean: `0` Alpha, `1` Premultiply, `2` Additive. Passing `1` for "yes, blend" gives premultiplied.
+- The builder purged stale effects only under its own root, but reparented the flame to the head bone immediately after creating it — so every rebuild added another flame. Four had accumulated.
+
+**The dragon model already shipped a fire breath that nothing was driving.** `FireBreath Hard` with `FireBreath Soft` nested inside it, on a `Fire Point` bone, on proper plasma materials, with `rateOverTime = 0`. `VerbEffectsBuilder` now prefers a model's own breath and only builds primitives when there is none. `DragonVerbEffects.ShapeFlameToStage` stretches **every layer** to `FireRange` / `FireConeDegrees`, each keeping its own authored lifetime — shaping only the root left the soft shell at 3.4 m while the core reached 8 m.
+
+Malbers authored that flame on plain `URP/Unlit`, which has **no particle support**, so it ignored the UV stream feeding texture-sheet animation and every billboard sampled the whole 10×5 sheet at once. The visible symptom was square particles. Fixed by copying to a particle shader in our own folder — never by editing the vendor material, which a reimport would silently revert.
+
+**Roar** gained a shockwave ring sized to `RoarRadius`. The motes say *something happened*; one expanding edge says *how far it reached*, which is the volume `RoarReceiver` actually tests.
+
+**Braziers** (`Emberglide/Phase 3/Seed Braziers`) exist because Lake_Playtest contained zero `Burnable`, `Carryable` or `RoarReceiver` objects — the verbs were firing into an empty world and read as dead buttons. `BrazierVisual` shows the **fuse**, not just the result: a `Burnable` needs ~1.2 s of continuous flame, and with the cone locked to the dragon's forward vector, telling "I am hitting this" from "I am missing" is the whole skill of the verb. Spacing is set by the data — Hatchling `FireRange` is 8 m, so targets are passed one at a time, not swept.
+
+### 12.4 Playtest world and feel work (2026-08-29)
+
+Not a phase of its own — this is Phase 1 and Phase 3 work done in `Lake_Playtest`, recorded here because it changed scene content and world rules rather than the design.
+
+**Speed lines** (§5.1, §11.3). `DragonSpeedLines` on the *rendering* camera. Particles, not a radial blur: §11.3 allows colour grading and a cheap bloom and nothing else, and stretched billboards cost a few hundred transparent quads and no full-screen passes. Emitted from a **ring**, so they stay in the periphery rather than covering the dragon, and the ring is **aimed at the dragon** rather than down the camera's forward axis — the rig frames the dragon high, so a ring on the camera axis converges several degrees below it and reads as belonging to something else.
+
+**Water is no longer a floor** (§5.5). Every imported water plane was a solid `MeshCollider` on the Water layer, and `DragonMotor._groundMask` was `~0` — three independent conditions, all true, so the lake was a surface the dragon stood on. All three are fixed; fixing only the collider would have left the mask ready to make the next one a floor again. §5.5 already implied this: Frost "freezes water surfaces into landable and walkable platforms", which means nothing unless unfrozen water is not one.
+
+`WaterVolume` is a queryable registry rather than trigger callbacks, because a trigger reports that entry happened but not **where the surface is** — at 34 m/s the dragon covers 0.57 m per frame, so a splash placed at the dragon's position on the event frame sits visibly under or over the water. `DragonWater` interpolates the crossing point between frames and emits there. It is a pure observer: water resistance is deliberately absent, because slowing the dragon is the flight model's business and there is no swim state in this document to hang it off.
+
+Measured basin depths: centre lake **2.19 m**, Lake1_E **2.00 m**, Puddle_W **−6.66 m** — the puddle's plane is buried inside the hill and will do nothing until that basin is carved.
+
+**Two placeholder-art lessons worth not repeating:**
+
+- **`Mathf.SmoothStep` is not GLSL `smoothstep`.** Unity's interpolates *between* its first two arguments, so `SmoothStep(0.28, 0.62, 0)` returns `0.28`. Used as an edge function it never reaches 0 or 1: the droplet texture came out with alpha 219 at its centre and 97 in its corners, a near-flat wash that drew the particle quad as a visible rectangle. `PlaceholderArt.Ramp` is the real edge function.
+- **Particle textures get no mipmaps.** A 64×64 sprite drawn at a few pixels selects a high mip, where a small bright shape on a clear background has averaged into a dim uniform block covering the quad.
+
+**Terrain.** The 3×3 ring around the authored centre tile is stitched by `TerrainGroupStitcher`, because `Terrain.SetNeighbors` is runtime-only state that is never serialised — a one-shot editor script appears to work and comes back empty on reload. Two ring tiles (W, E) have been replaced with terrain from other demo scenes. **The terrain assets on disk are authoritative and hand-edited; the generators must not be re-run.**
+
 ## 13. Naming
 
 If `Emberglide` is taken on the Play Store or as a package name, fall back in this order: **Wyrmwind**, **Ashwing**, **Skyhatch**, **Windborne Isle**.
@@ -577,3 +680,7 @@ Closed questions, with the reasoning that closed them. Do not reopen without a n
 | 21 | Hatchling-only spaces | Permanently one-way; cosmetic-only rule is the safeguard (§6.2) |
 | 22 | Orientation | Landscape, both directions (header) |
 | 23 | Dive-soar cannot beat gliding for range | Add rising air rather than fudge the physics: ridge lift along cliffs + wider thermals. Chains buy speed and terrain; lift buys altitude (§5.1) |
+| 24 | Flap stamina at low speed | **Ramp, never a gate.** Cost scales from 35% at 0.4× cruise to full at 1.15×. A free band below a threshold is exploitable: flap climb is a constant vertical rate independent of speed while pitching up bleeds speed hard, so a nose-up hold parks near `MinSpeed` — permanently under any threshold — and climbs ~12 m/s for nothing (§5.1) |
+| 25 | Speed effect | Peripheral ring of stretched particles aimed at the dragon, not a radial blur. §11.3 forbids extra full-screen passes; the ring keeps the dragon readable (§12.4) |
+| 26 | Water | Not walkable. Volumes are a queryable registry, entry is splash + ripple only, and **no water resistance** — slowing the dragon belongs to the flight model, and there is no swim state (§12.4) |
+| 27 | Imported pack assets | Never edited in place. Copy into `Assets/_Project/` and change the copy; a package reimport silently reverts in-place edits and the fix is invisible to anyone reading this project's art (§12.3) |

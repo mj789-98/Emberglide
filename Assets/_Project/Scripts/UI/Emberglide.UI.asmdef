@@ -3,6 +3,7 @@
     "rootNamespace": "Emberglide.UI",
     "references": [
         "Emberglide.Core",
+        "Emberglide.Dragon",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

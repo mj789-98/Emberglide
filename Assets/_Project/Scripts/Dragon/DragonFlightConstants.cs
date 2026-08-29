@@ -22,6 +22,22 @@ namespace Emberglide.Dragon
         /// <summary>Speed above cruise, as a multiplier, required for a Soar to be worth the name.</summary>
         public const float SoarEntrySpeedRatio = 1.15f;
 
+        /// <summary>
+        /// Speed ratio at or below which a flap costs the least stamina it ever will. Between
+        /// this and <see cref="SoarEntrySpeedRatio"/> the cost ramps up to the stage's full rate.
+        ///
+        /// A ramp, not a threshold. Making slow flapping outright free looks equivalent and is
+        /// not: flap climb is a constant vertical rate that does not depend on speed, while
+        /// pitching up bleeds speed hard, so a nose-up hold parks the dragon near MinSpeed --
+        /// permanently under any threshold -- and climbs forever for nothing. At Hatchling that
+        /// is roughly 12 m/s of free altitude, which is precisely the free climb button GDD 5.1
+        /// says would collapse Pillar 1.
+        /// </summary>
+        public const float FlapCheapSpeedRatio = 0.4f;
+
+        /// <summary>Fraction of the stage flap cost still charged at <see cref="FlapCheapSpeedRatio"/>.</summary>
+        public const float FlapMinCostScale = 0.35f;
+
         /// <summary>Ground probe distance, in collider radii.</summary>
         public const float GroundProbeRadii = 1.6f;
 

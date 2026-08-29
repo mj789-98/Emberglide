@@ -32,12 +32,16 @@ namespace Emberglide.Dragon
         [Tooltip("Particle system for the roar pulse. Parented to the dragon.")]
         [SerializeField] private ParticleSystem _roarPulse;
 
+        [Tooltip("Single expanding shockwave ring for the roar. Optional; the pulse alone still reads.")]
+        [SerializeField] private ParticleSystem _roarRing;
+
         [Tooltip("Particle system for grab, release and ignition puffs.")]
         [SerializeField] private ParticleSystem _puff;
 
         [SerializeField] private AudioSource _loopSource;
         [SerializeField] private AudioSource _oneShotSource;
 
+        private ParticleSystem[] _flameLayers;
         private DragonBreath _breath;
         private DragonRoar _roar;
         private DragonCarry _carry;
@@ -132,17 +136,9 @@ namespace Emberglide.Dragon
             {
                 if (breathing)
                 {
-                    // Shaped from the stage's OWN cone, so what is drawn is what is tested.
-                    ParticleSystem.MainModule main = _flame.main;
-                    main.startLifetime = 0.28f;
-                    main.startSpeed = _dragon.Stage.FireRange / 0.28f;
+                    ShapeFlameToStage();
 
-                    ParticleSystem.ShapeModule shape = _flame.shape;
-                    shape.shapeType = ParticleSystemShapeType.Cone;
-                    shape.angle = _dragon.Stage.FireConeDegrees * 0.5f;
-                    shape.radius = 0.05f;
-
-                    _flame.Play();
+                    _flame.Play();   // plays child systems too, which is how the layered breath works
                     _loopSource?.Play();
                 }
                 else
@@ -168,6 +164,41 @@ namespace Emberglide.Dragon
             }
         }
 
+        /// <summary>
+        /// Stretches the flame to the stage's OWN cone, so what is drawn is what DragonBreath
+        /// tests. Applied to the whole layered system, not just the root: the dragon model's
+        /// breath is a hard core with a soft shell nested inside it, and shaping only the root
+        /// leaves the shell at its authored 3.4 m while the core reaches the full 8 m.
+        ///
+        /// Each layer keeps its OWN authored lifetime and derives speed from it, rather than
+        /// having a single lifetime imposed on both. The lifetime is what gives each layer its
+        /// billow and decay; overwrite it and the pack's art collapses into a flat jet — which
+        /// is what the placeholder was, and the reason to use the authored effect at all.
+        /// </summary>
+        private void ShapeFlameToStage()
+        {
+            float range = _dragon.Stage.FireRange;
+            float halfAngle = _dragon.Stage.FireConeDegrees * 0.5f;
+
+            _flameLayers ??= _flame.GetComponentsInChildren<ParticleSystem>(true);
+
+            foreach (ParticleSystem layer in _flameLayers)
+            {
+                if (layer == null)
+                {
+                    continue;
+                }
+
+                ParticleSystem.MainModule main = layer.main;
+                float lifetime = Mathf.Max(0.05f, main.startLifetime.constant);
+                main.startSpeed = range / lifetime;
+
+                ParticleSystem.ShapeModule shape = layer.shape;
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = halfAngle;
+            }
+        }
+
         private void UpdateRoar()
         {
             if (_roar == null || _roarPulse == null)
@@ -181,12 +212,28 @@ namespace Emberglide.Dragon
 
             if (_roarWasReady && !ready)
             {
-                ParticleSystem.MainModule main = _roarPulse.main;
                 float radius = _dragon.Stage.RoarRadius;
+
+                ParticleSystem.MainModule main = _roarPulse.main;
                 main.startLifetime = 0.9f;
                 main.startSpeed = radius / 0.9f;
 
                 _roarPulse.Emit(48);
+
+                // The ring carries the SCALE of the roar and the motes carry its texture. One
+                // expanding edge tells you how far the sound reached; 48 scattered dots at the
+                // same speed only tell you something happened. Sized to the stage radius so
+                // what is drawn is the volume that RoarReceiver actually tests.
+                if (_roarRing != null)
+                {
+                    ParticleSystem.MainModule ringMain = _roarRing.main;
+                    ringMain.startLifetime = 0.9f;
+                    ringMain.startSpeed = 0f;
+                    ringMain.startSize = radius * 2f;   // sizeOverLifetime ramps 0 to 1 across this
+
+                    _roarRing.Emit(1);
+                }
+
                 _oneShotSource?.PlayOneShot(_roarClip, 0.8f);
             }
 

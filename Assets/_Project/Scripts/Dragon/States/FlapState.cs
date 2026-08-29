@@ -22,7 +22,21 @@ namespace Emberglide.Dragon.States
 
         public override void Tick(float deltaTime)
         {
-            bool hasStamina = Stamina.TrySpend(Stage.FlapStaminaPerSecond, deltaTime);
+            // Stamina is a tax on FAST flapping, not on clawing up from a slow start — but it
+            // RAMPS rather than switching on at a threshold. Charging nothing below a speed
+            // ratio is exploitable: flap climb is a constant vertical rate independent of speed,
+            // while pitching up bleeds speed hard, so holding flap nose-up parks the dragon near
+            // MinSpeed (0.33x cruise at Hatchling), permanently under the threshold, climbing
+            // ~12 m/s for free. A ramp has no floor to sit underneath.
+            float costScale = UnityEngine.Mathf.Lerp(
+                DragonFlightConstants.FlapMinCostScale,
+                1f,
+                UnityEngine.Mathf.InverseLerp(
+                    DragonFlightConstants.FlapCheapSpeedRatio,
+                    DragonFlightConstants.SoarEntrySpeedRatio,
+                    Motor.SpeedRatio));
+
+            bool hasStamina = Stamina.TrySpend(Stage.FlapStaminaPerSecond * costScale, deltaTime);
 
             Motor.SetSteering(Input.Steer);
             Motor.SetAerodynamics(

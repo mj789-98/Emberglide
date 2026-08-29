@@ -98,6 +98,68 @@ namespace Emberglide.EditorTools
 
         public const float BlendAdditive = 2f;
 
+        /// <summary>
+        /// An annulus saved as a real Sprite asset, for uGUI ring gauges.
+        ///
+        /// Written as a PNG and imported through the TextureImporter rather than saved as a
+        /// bare Texture2D .asset, because <c>Image</c> needs a Sprite and only the importer
+        /// produces one. Everything else here stays a Texture2D because particle materials
+        /// take textures directly.
+        /// </summary>
+        public static Sprite RingSprite(string name, float innerRadius, float outerRadius, int size = 256)
+        {
+            string path = $"{kFolder}/{name}.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color32[size * size];
+
+            // Edges feathered over roughly a pixel. A hard cut aliases badly on a curve, and
+            // this ring lands at maybe 110 px on a phone, where the stair-stepping shows.
+            float feather = 3f / size;
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = (y + 0.5f) / size;
+
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size;
+                    float d = Mathf.Sqrt(((u - 0.5f) * (u - 0.5f)) + ((v - 0.5f) * (v - 0.5f))) * 2f;
+
+                    float inside = Ramp(innerRadius - feather, innerRadius + feather, d);
+                    float outside = 1f - Ramp(outerRadius - feather, outerRadius + feather, d);
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(inside * outside) * 255f);
+
+                    pixels[(y * size) + x] = new Color32(255, 255, 255, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+
+            Directory.CreateDirectory(kFolder);
+            File.WriteAllBytes(Path.GetFullPath(path), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;   // UI is drawn at one size; mips only blur it
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.SaveAndReimport();
+
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
         /// <summary>Unlit particle material, reconfigured on every call so an asset left over from an earlier build cannot keep stale blend state.</summary>
         public static Material ParticleAdditive(string name, Texture2D texture)
         {

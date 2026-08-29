@@ -24,8 +24,16 @@ namespace Emberglide.Dragon.Verbs
 
         private const float kMaxAssistHalfAngle = 55f;
 
-        /// <summary>Fraction of the meter that must regenerate after running dry before the flame relights, so an empty meter does not stutter on and off.</summary>
-        private const float kRefireThreshold = 0.15f;
+        /// <summary>
+        /// Fraction of the meter that must regenerate after running dry before the flame
+        /// relights, so an empty meter does not stutter on and off.
+        ///
+        /// PUBLIC because the button indicator marks it. Without that mark, "I have a little
+        /// fuel" and "I have fuel but the game will not let me use it" look identical on the
+        /// HUD, and the button reads as broken — the same reason the stamina bar draws
+        /// <see cref="DragonStamina.RecoverRatio"/>.
+        /// </summary>
+        public const float RefireRatio = 0.15f;
 
         /// <summary>Cap on simultaneous targets, so a hedge of thorn bushes cannot spike the frame with raycasts.</summary>
         private const int kMaxTargets = 4;
@@ -45,6 +53,13 @@ namespace Emberglide.Dragon.Verbs
 
         /// <summary>0 to 1 fire meter, for the HUD.</summary>
         public float FuelNormalised => _dragon?.Stage == null ? 0f : Mathf.Clamp01(_fuel / Mathf.Max(1f, _dragon.Stage.MaxFire));
+
+        /// <summary>
+        /// True while the meter has run dry and has not yet climbed back past
+        /// <see cref="RefireRatio"/>. Distinct from "empty": holding the button in this state
+        /// does nothing, and the HUD has to say so or the button reads as broken.
+        /// </summary>
+        public bool IsRecovering => _recovering;
 
         /// <summary>Burnables the flame reached this step. Read by the debug HUD; drives VFX later.</summary>
         public IReadOnlyList<Burnable> Struck => _struck;
@@ -74,7 +89,7 @@ namespace Emberglide.Dragon.Verbs
                 return;
             }
 
-            if (_recovering && _fuel >= stage.MaxFire * kRefireThreshold)
+            if (_recovering && _fuel >= stage.MaxFire * RefireRatio)
             {
                 _recovering = false;
             }

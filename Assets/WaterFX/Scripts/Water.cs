@@ -277,7 +277,7 @@ public class Water : MonoBehaviour
 				if( m_ReflectionTexture )
 					DestroyImmediate( m_ReflectionTexture );
 				m_ReflectionTexture = new RenderTexture( m_TextureSize, m_TextureSize, 16 );
-				m_ReflectionTexture.name = "__WaterReflection" + GetInstanceID();
+				m_ReflectionTexture.name = "__WaterReflection" + GetEntityId();
 				m_ReflectionTexture.isPowerOfTwo = true;
 				m_ReflectionTexture.hideFlags = HideFlags.DontSave;
 				m_OldReflectionTextureSize = m_TextureSize;
@@ -287,7 +287,7 @@ public class Water : MonoBehaviour
 			m_ReflectionCameras.TryGetValue(currentCamera, out reflectionCamera);
 			if (!reflectionCamera) // catch both not-in-dictionary and in-dictionary-but-deleted-GO
 			{
-				GameObject go = new GameObject( "Water Refl Camera id" + GetInstanceID() + " for " + currentCamera.GetInstanceID(), typeof(Camera), typeof(Skybox) );
+				GameObject go = new GameObject( "Water Refl Camera id" + GetEntityId() + " for " + currentCamera.GetEntityId(), typeof(Camera), typeof(Skybox) );
 				reflectionCamera = go.GetComponent<Camera>();
 				reflectionCamera.enabled = false;
 				reflectionCamera.transform.position = transform.position;

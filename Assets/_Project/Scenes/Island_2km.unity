@@ -422941,7 +422941,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b5d7c088409d9a40b7b09aa707777f8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineOrbitalFollow
-  TargetOffset: {x: 0, y: 1.08, z: 0}
+  TargetOffset: {x: 0, y: 1.32, z: 0}
   TrackerSettings:
     BindingMode: 1
     PositionDamping: {x: 1, y: 1, z: 1}
@@ -422973,8 +422973,8 @@ MonoBehaviour:
       Time: 2
     Restrictions: 0
   VerticalAxis:
-    Value: 18
-    Center: 18
+    Value: 12
+    Center: 12
     Range: {x: -40, y: 70}
     Wrap: 0
     Recentering:

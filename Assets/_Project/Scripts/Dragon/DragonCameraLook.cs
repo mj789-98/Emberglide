@@ -39,6 +39,9 @@ namespace Emberglide.Dragon
         [Tooltip("Degrees of pitch per one screen-height of drag.")]
         [SerializeField] private float _pitchSensitivity = 140f;
 
+        [Tooltip("Flight-sim style: drag up to aim the camera down. Off by default.")]
+        [SerializeField] private bool _invertPitch;
+
         [Tooltip("Seconds after releasing before the camera swings back behind the dragon.")]
         [SerializeField] private float _recentreDelay = 1.1f;
 
@@ -101,9 +104,11 @@ namespace Emberglide.Dragon
                 // up by DragonCameraBuilder, so no clamping is needed here.
                 _orbit.HorizontalAxis.Value += delta.x * _yawSensitivity;
 
-                // Drag up to raise the camera, which is the convention players expect from a
-                // follow camera rather than an FPS one.
-                _orbit.VerticalAxis.Value += delta.y * _pitchSensitivity;
+                // Drag up to look up. VerticalAxis is an ELEVATION -- a bigger value lifts the
+                // camera over the dragon and aims it down -- so raising the view means
+                // subtracting the drag, not adding it. Adding it read as inverted on device.
+                float pitchSign = _invertPitch ? 1f : -1f;
+                _orbit.VerticalAxis.Value += delta.y * _pitchSensitivity * pitchSign;
                 _orbit.HorizontalAxis.Validate();
                 _orbit.VerticalAxis.Validate();
                 return;

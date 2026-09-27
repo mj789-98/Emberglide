@@ -526,10 +526,10 @@ namespace Emberglide.EditorTools
                 layer.tileSize = src.Tile;
                 layer.tileOffset = Vector2.zero;
 
-                // Constant, never DiffuseAlphaChannel. These diffuse maps carry a fully opaque
+                // ConstantOnly, never DiffuseAlphaChannel. These diffuse maps carry a fully opaque
                 // alpha channel, so reading smoothness from it yields 1.0 -- a mirror. Ground
                 // is not shiny; it is 0.
-                layer.smoothnessSource = TerrainLayerSmoothnessSource.Constant;
+                layer.smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly;
                 layer.smoothness = 0f;
                 layer.metallic = 0f;
 

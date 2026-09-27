@@ -78,7 +78,11 @@ namespace Emberglide.EditorTools
             // complaint the hand-rolled camera drew. A sphere holds Radius constant.
             orbit.OrbitStyle = CinemachineOrbitalFollow.OrbitStyles.Sphere;
             orbit.Radius = boom;
-            orbit.TargetOffset = new Vector3(0f, boom * 0.18f, 0f);
+            // Aim above the dragon, not at it. Third-person flight cameras (Panzer Dragoon,
+            // Century, the HTTYD games) all sit the mount in the lower part of the frame so
+            // the horizon and the ground ahead stay visible; raising the orbit centre is what
+            // produces that, and it scales with the boom so every growth stage matches.
+            orbit.TargetOffset = new Vector3(0f, boom * 0.22f, 0f);
 
             // WITHOUT this the camera never turns with the dragon. TrackerSettings defaults to
             // BindingMode.WorldSpace, which pins the orbit frame to world axes: the camera
@@ -102,10 +106,12 @@ namespace Emberglide.EditorTools
             orbit.HorizontalAxis.Range = new Vector2(-180f, 180f);
             orbit.HorizontalAxis.Wrap = true;
 
-            // Elevation. Centre near the old boom's 0.35 height ratio, which sat at about 19
-            // degrees above the dragon; the range is the old free-look clamp.
-            orbit.VerticalAxis.Value = 18f;
-            orbit.VerticalAxis.Center = 18f;
+            // Elevation. 12 degrees, not the 18 this started at. The genre sits the camera
+            // BEHIND the mount and only slightly above it -- at 18 degrees you are looking down
+            // onto the dragon's back, which buries the horizon and hides the line of flight.
+            // Twelve keeps the wings readable while leaving the sky ahead in shot.
+            orbit.VerticalAxis.Value = 12f;
+            orbit.VerticalAxis.Center = 12f;
             orbit.VerticalAxis.Range = new Vector2(-40f, 70f);
             orbit.VerticalAxis.Wrap = false;
 
